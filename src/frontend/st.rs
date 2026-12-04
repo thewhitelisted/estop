@@ -485,6 +485,15 @@ impl Parser {
 
         let body = self.parse_stmt_list(&["END_PROGRAM"])?;
         self.expect_kw("END_PROGRAM")?;
+        if self.peek().kind != TokKind::Eof {
+            return Err(FrontendError::new(
+                format!(
+                    "unexpected trailing token `{:?}` after `END_PROGRAM`",
+                    self.peek().kind
+                ),
+                Some(self.peek().span),
+            ));
+        }
         Ok((decls, body))
     }
 

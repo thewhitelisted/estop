@@ -129,6 +129,17 @@ END_PROGRAM
 "#;
     let err = compile_st(real_src, "real.st").unwrap_err();
     assert!(err.message.contains("REAL"));
+
+    let trailing_src = r#"
+PROGRAM BadTrailing
+VAR_INPUT X : BOOL; END_VAR
+VAR_OUTPUT Y : BOOL; END_VAR
+Y := X;
+END_PROGRAM
+GARBAGE := 1;
+"#;
+    let err = compile_st(trailing_src, "trailing.st").unwrap_err();
+    assert!(err.message.contains("trailing token"));
 }
 
 #[test]
