@@ -221,6 +221,39 @@ def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
     assert_eq!(add_obs, 1, "middle operand must be evaluated exactly once");
 }
 
+#[test]
+fn supports_field_default_and_helper_return_inside_for_loop() {
+    let src = r#"
+from dataclasses import dataclass, field
+from estop_rt import Retain
+
+@dataclass
+class Inputs:
+    x: int = field(default=5)
+
+@dataclass
+class Outputs:
+    y: int = field(default=0)
+
+@dataclass
+class State:
+    cnt: Retain[int] = field(default=10)
+
+def first_val(a: int) -> int:
+    for i in range(3):
+        return a + i
+
+def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
+    out.y = first_val(inp.x) + st.cnt
+"#;
+    let m = compile_python(src, "field_and_for_ret.py").expect("should compile");
+    let mut st = MachineState::cold_start(&m);
+    let mut ws = EvalWorkspace::new(&m);
+    let v = ws.step(&m, &mut st, &[Val::I32(5)], 10, false);
+    assert!(v.is_empty());
+    assert_eq!(st.outputs[0], Val::I32(15));
+}
+
 fn assert_rejects(src: &str, expected_substr: &str) {
     let err = compile_python(src, "bad.py").expect_err("expected compilation failure");
     assert!(

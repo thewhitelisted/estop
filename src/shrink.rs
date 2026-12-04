@@ -480,6 +480,13 @@ pub fn simplify_equiv_counterexample(
             if ty.is_int() {
                 let mut best = cur.as_i64();
                 let mut lo: i64 = 0;
+                if best != 0 && def.as_i64() != 0 {
+                    raw[k].inputs[p] = Val::from_i64_wrapping(ty, 0);
+                    if check(&raw, &mut ws_a, &mut st_a, &mut ws_b, &mut st_b, &mut evals) {
+                        continue;
+                    }
+                    raw[k].inputs[p] = cur;
+                }
                 while (best - lo).abs() > 1 && evals < opts.max_evals {
                     let mid = lo + (best - lo) / 2;
                     raw[k].inputs[p] = Val::from_i64_wrapping(ty, mid);

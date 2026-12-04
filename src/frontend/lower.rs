@@ -146,10 +146,7 @@ impl<'a> Lowerer<'a> {
                 Ok(false)
             }
             Stmt::If(if_stmt) => self.lower_if(if_stmt, guard),
-            Stmt::For(for_stmt) => {
-                self.lower_for(for_stmt, guard)?;
-                Ok(false)
-            }
+            Stmt::For(for_stmt) => self.lower_for(for_stmt, guard),
             Stmt::Return(ret) => {
                 if self.in_helper {
                     let expected = self.expected_ret_ty.unwrap();
@@ -558,7 +555,7 @@ impl<'a> Lowerer<'a> {
         Ok(then_def_ret && else_def_ret)
     }
 
-    fn lower_for(&mut self, for_stmt: &ast::StmtFor, guard: NodeId) -> Result<(), FrontendError> {
+    fn lower_for(&mut self, for_stmt: &ast::StmtFor, guard: NodeId) -> Result<bool, FrontendError> {
         let span = self.lines.span(for_stmt);
         if !for_stmt.orelse.is_empty() {
             return Err(FrontendError::new(
@@ -652,10 +649,13 @@ impl<'a> Lowerer<'a> {
 
         let saved_local = self.locals.get(&var_name).copied();
         self.loop_vars.insert(var_name.clone());
+        let mut any_def_ret = false;
         for idx_val in iters {
             let idx_node = self.b.i32_const(idx_val);
             self.locals.insert(var_name.clone(), idx_node);
-            self.lower_block(&for_stmt.body, guard)?;
+            if self.lower_block(&for_stmt.body, guard)? {
+                any_def_ret = true;
+            }
         }
         self.loop_vars.remove(&var_name);
         match saved_local {
@@ -666,7 +666,7 @@ impl<'a> Lowerer<'a> {
                 self.locals.remove(&var_name);
             }
         }
-        Ok(())
+        Ok(any_def_ret)
     }
 
     fn lower_bool_expr(&mut self, expr: &Expr, guard: NodeId) -> Result<NodeId, FrontendError> {

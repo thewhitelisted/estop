@@ -331,7 +331,12 @@ pub fn render_equiv_waveform(
         let bi = mb
             .outputs
             .iter()
-            .position(|pb| pb.name.eq_ignore_ascii_case(&pa.name))
+            .position(|pb| pb.name == pa.name)
+            .or_else(|| {
+                mb.outputs
+                    .iter()
+                    .position(|pb| pb.name.eq_ignore_ascii_case(&pa.name))
+            })
             .unwrap_or(0);
         let is_diff = mismatch_set.contains(pa.name.as_str());
         let changed = cex

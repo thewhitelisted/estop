@@ -373,17 +373,20 @@ fn run_equiv_kinduction(
 }
 
 fn emit_pwr_budget(out: &mut String, max_k: usize, budget: usize) {
+    if budget >= max_k {
+        return;
+    }
     if max_k == 1 {
         if budget == 0 {
             writeln!(out, "(assert (not pwr_1))").unwrap();
         }
         return;
     }
-    let mut sum = String::from("(ite pwr_1 (_ bv1 16) (_ bv0 16))");
+    let mut sum = String::from("(ite pwr_1 (_ bv1 32) (_ bv0 32))");
     for t in 2..=max_k {
-        sum = format!("(bvadd {sum} (ite pwr_{t} (_ bv1 16) (_ bv0 16)))");
+        sum = format!("(bvadd {sum} (ite pwr_{t} (_ bv1 32) (_ bv0 32)))");
     }
-    writeln!(out, "(assert (bvule {sum} (_ bv{budget} 16)))").unwrap();
+    writeln!(out, "(assert (bvule {sum} (_ bv{budget} 32)))").unwrap();
 }
 
 /// Extract model and run the **mandatory dual-machine concrete-evaluator soundness oracle**.

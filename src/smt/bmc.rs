@@ -241,18 +241,21 @@ fn format_any_viol(prefix: &str, k: usize, count: usize) -> String {
 }
 
 fn emit_power_cycle_budget(out: &mut String, max_k: usize, budget: usize) {
-    // Sum of (ite pwr_t (_ bv1 16) (_ bv0 16)) for t = 1..=max_k <= budget
+    // At most `max_k` scans (1..=max_k) can power-cycle; if budget >= max_k, constraint is trivially true.
+    if budget >= max_k {
+        return;
+    }
     if max_k == 1 {
         if budget == 0 {
             writeln!(out, "(assert (not pwr_1))").unwrap();
         }
         return;
     }
-    let mut sum = String::from("(ite pwr_1 (_ bv1 16) (_ bv0 16))");
+    let mut sum = String::from("(ite pwr_1 (_ bv1 32) (_ bv0 32))");
     for t in 2..=max_k {
-        sum = format!("(bvadd {sum} (ite pwr_{t} (_ bv1 16) (_ bv0 16)))");
+        sum = format!("(bvadd {sum} (ite pwr_{t} (_ bv1 32) (_ bv0 32)))");
     }
-    writeln!(out, "(assert (bvule {sum} (_ bv{budget} 16)))").unwrap();
+    writeln!(out, "(assert (bvule {sum} (_ bv{budget} 32)))").unwrap();
 }
 
 /// Extract model from solver and run the **mandatory concrete-evaluator soundness oracle**.

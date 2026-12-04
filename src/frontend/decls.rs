@@ -1175,6 +1175,14 @@ pub(crate) fn eval_const_expr(
         }
         Expr::Call(call) => {
             if let Expr::Name(n) = call.func.as_ref() {
+                if n.id.as_str() == "field"
+                    && let Some(kw) = call
+                        .keywords
+                        .iter()
+                        .find(|kw| kw.arg.as_deref() == Some("default"))
+                {
+                    return eval_const_expr(&kw.value, consts, enum_by_name, enum_variants, lines);
+                }
                 let target_ty = match n.id.as_str() {
                     "i16" => Some(Type::I16),
                     "u16" => Some(Type::U16),

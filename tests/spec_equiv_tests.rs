@@ -391,3 +391,39 @@ expr = "not (inp.estop and inp.start) and implies(prev(inp.estop), inp.estop)"
     let res_prev = verify_equiv(&ma_prev, &mb_bad, &default_cfg(5, 1), false).unwrap();
     assert_eq!(res_prev.status, VerifyStatus::Verified { depth: 5 });
 }
+
+#[test]
+fn prev_compare_literal_lhs_with_u16_and_large_power_cycle_budget() {
+    let src = r#"
+from dataclasses import dataclass
+from estop_rt import u16
+
+@dataclass
+class Inputs:
+    val: u16 = 0
+
+@dataclass
+class Outputs:
+    ok: bool = True
+
+@dataclass
+class State:
+    pass
+
+def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
+    out.ok = True
+"#;
+    // On scan 0, `prev(0 == inp.val)` must evaluate to True (0 as u16 == u16(0)), not False!
+    let sp = SpecFile::parse_toml(
+        r#"
+[[invariant]]
+name = "scan0_prev_eq_u16"
+expr = "implies(scan_index == 0, prev(0 == inp.val))"
+"#,
+    )
+    .unwrap();
+    let m = attach_spec(compile_python(src, "u16_prev.py").unwrap(), &sp).unwrap();
+    // Also test power_cycles budget > 65535 (must not emit invalid 16-bit BV literal)
+    let res = verify_bmc(&m, &default_cfg(3, 100_000)).unwrap();
+    assert_eq!(res.status, VerifyStatus::Verified { depth: 3 });
+}

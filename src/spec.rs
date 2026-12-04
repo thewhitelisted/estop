@@ -830,6 +830,9 @@ impl SpecCompiler {
                 let mut acc = true;
                 for (op, re) in cmp.ops.iter().zip(cmp.comparators.iter()) {
                     let r = self.eval_expr_default(re, l.ty(), ctx)?;
+                    if l.ty() != r.ty() && l.ty().is_int() && r.ty().is_int() {
+                        l = Val::from_i64_wrapping(r.ty(), l.as_i64());
+                    }
                     let bop = match op {
                         CmpOp::Eq => BinOp::Eq,
                         CmpOp::NotEq => BinOp::Ne,
