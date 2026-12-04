@@ -2,8 +2,10 @@
 
 mod decls;
 mod lower;
+pub mod st;
 
 use std::fmt;
+use std::path::Path;
 
 use rustpython_parser::ast::{self, Ranged};
 use rustpython_parser::Parse;
@@ -77,4 +79,19 @@ pub fn compile_python(src: &str, filename: &str) -> Result<ScanMachine, Frontend
 
     let (program, builder) = decls::extract_program(&suite, &lines)?;
     lower::lower_program(&program, builder, &lines)
+}
+
+/// Compile either a `.py` or IEC 61131-3 `.st` controller, dispatched by file extension.
+pub fn compile_controller(src: &str, path: &Path) -> Result<ScanMachine, FrontendError> {
+    let fname = path.display().to_string();
+    let is_st = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("st"))
+        .unwrap_or(false);
+    if is_st {
+        st::compile_st(src, &fname)
+    } else {
+        compile_python(src, &fname)
+    }
 }

@@ -9,16 +9,16 @@ echo "========================================================================"
 echo "  estop Demo — Pressurized Chemical Batch Reactor"
 echo "========================================================================"
 echo ""
-echo "[1/6] Building release binary..."
+echo "[1/7] Building release binary..."
 cargo build --release --manifest-path "$ROOT/Cargo.toml" --quiet
 ESTOP="$ROOT/target/release/estop"
 
 echo ""
-echo "[2/6] Running LLM-written pytest suite on controller_buggy.py (ALL PASS)..."
+echo "[2/7] Running LLM-written pytest suite on controller_buggy.py (ALL PASS)..."
 CONTROLLER_PATH="$DEMO/controller_buggy.py" pytest -q "$DEMO/test_controller.py"
 
 echo ""
-echo "[3/6] estop verify + fuzz on controller_buggy.py (PowerCycle Retain[RS] bug)..."
+echo "[3/7] estop verify + fuzz on controller_buggy.py (PowerCycle Retain[RS] bug)..."
 set +e
 "$ESTOP" verify "$DEMO/controller_buggy.py" --spec "$SPEC" --depth 30 --power-cycles 1 --dt-range 5..20
 RC=$?
@@ -40,7 +40,7 @@ if [ "$RC" -ne 1 ]; then
 fi
 
 echo ""
-echo "[4/6] Catching 2 more LLM bugs whose pytest suites ALSO pass..."
+echo "[4/7] Catching 2 more LLM bugs whose pytest suites ALSO pass..."
 echo "--- Bug 2: bugs/skipped_purge_timer.py ---"
 CONTROLLER_PATH="$DEMO/bugs/skipped_purge_timer.py" pytest -q "$DEMO/test_controller.py"
 set +e
@@ -65,14 +65,27 @@ if [ "$RC" -ne 1 ]; then
 fi
 
 echo ""
-echo "[5/6] Verifying repaired controller_fixed.py (pytest + SMT BMC + 10,000-trace fuzz)..."
+echo "[5/7] Verifying repaired controller_fixed.py (pytest + SMT BMC + 10,000-trace fuzz)..."
 CONTROLLER_PATH="$DEMO/controller_fixed.py" pytest -q "$DEMO/test_controller.py"
 "$ESTOP" verify "$DEMO/controller_fixed.py" --spec "$SPEC" --depth 30 --power-cycles 1 --dt-range 5..20
 "$ESTOP" fuzz "$DEMO/controller_fixed.py" --spec "$SPEC" --seed 42 --traces 10000 --power-cycles 1 --dt-range 5..20
 
 echo ""
-echo "[6/6] Proving refactored controller_refactored.py matches controller_fixed.py bit-for-bit..."
+echo "[6/7] Proving refactored controller_refactored.py matches controller_fixed.py bit-for-bit..."
 "$ESTOP" equiv "$DEMO/controller_fixed.py" "$DEMO/controller_refactored.py" --spec "$SPEC" --depth 20 --power-cycles 1
+
+echo ""
+echo "[7/7] Legacy PLC (.st) -> Python migration equivalence (catching dropped Retain bug, then proving fix)..."
+MIG="$ROOT/demo/legacy_migration"
+set +e
+"$ESTOP" equiv "$MIG/legacy_interlock.st" "$MIG/migrated_buggy.py" --ignore-case --depth 15 --power-cycles 1 --dt-range 5..20
+RC=$?
+set -e
+if [ "$RC" -ne 1 ]; then
+  echo "ERROR: expected exit code 1 on legacy_interlock.st vs migrated_buggy.py, got $RC" >&2
+  exit 1
+fi
+"$ESTOP" equiv "$MIG/legacy_interlock.st" "$MIG/migrated_fixed.py" --ignore-case --depth 25 --power-cycles 1 --dt-range 5..20
 
 echo ""
 echo "========================================================================"

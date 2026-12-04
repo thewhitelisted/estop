@@ -69,6 +69,31 @@ st.reset_trig.q    |     0     0
 
 ---
 
+## Legacy PLC Migration Equivalence (`.st` $\leftrightarrow$ `.py`)
+
+`estop` includes a zero-dependency IEC 61131-3 Structured Text (`.st`) frontend lowering directly into `ScanMachine`. Before cutting over from a legacy PLC to deterministic Python, `estop equiv` proves bit-for-bit I/O behavioral equivalence across scan jitter and `PowerCycle` faults—or catches subtle migration regressions like a dropped `RETAIN` qualifier:
+
+```text
+$ estop equiv demo/legacy_migration/legacy_interlock.st \
+    demo/legacy_migration/migrated_buggy.py --ignore-case --depth 15 --power-cycles 1 --dt-range 5..20
+
+NOT EQUIVALENT at scan 1 (2 scans):
+  ✗ Mismatching outputs: Alarm
+
+                   |     PWR
+SCAN               |  S0  S1
+-------------------+---------
+[INPUTS]
+inp.PressureKpa    | 401   0
+[OUT_A vs OUT_B]
+A.out.Alarm [DIFF] |   1   1
+B.out.Alarm [DIFF] |   1   0
+```
+
+Once `Retain[RS]` is restored in `migrated_fixed.py`, `estop equiv` proves exact behavioral equivalence across 25 scans with symbolic `dt_ms` jitter and `PowerCycle` faults.
+
+---
+
 ## CLI Subcommands & Exit Codes
 
 | Command | Purpose |

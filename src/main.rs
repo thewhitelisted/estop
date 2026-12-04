@@ -5,7 +5,7 @@ use std::process;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
-use estop::frontend::compile_python;
+use estop::frontend::compile_controller;
 use estop::fuzz::{FuzzConfig, FuzzStatus, run_fuzzer};
 use estop::report::{
     JsonCounterexample, JsonEquivCounterexample, counterexample_to_json,
@@ -273,7 +273,7 @@ fn load_controller(path: &Path, format: OutputFormat) -> estop::ir::ScanMachine 
         ),
     };
     let fname = path.display().to_string();
-    match compile_python(&src, &fname) {
+    match compile_controller(&src, path) {
         Ok(m) => m,
         Err(e) => emit_error(format, "error", format!("{fname}: {e}"), 2),
     }
