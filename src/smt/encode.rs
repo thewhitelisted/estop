@@ -93,6 +93,17 @@ pub fn emit_step0_state(
                         )
                         .unwrap();
                     }
+                    DomainBound::ImpliesLt { cond_state, bound } => {
+                        let w = slot.ty.bit_width(&machine.enums);
+                        let lt = if slot.ty.is_signed() { "bvslt" } else { "bvult" };
+                        writeln!(
+                            out,
+                            "(assert (=> {prefix}s_0_{} ({lt} {prefix}s_0_{i} {})))",
+                            cond_state.0,
+                            bv_signed(bound, w)
+                        )
+                        .unwrap();
+                    }
                 }
             }
         }
@@ -235,7 +246,15 @@ pub fn emit_step_transition(out: &mut String, machine: &ScanMachine, prefix: &st
         .unwrap();
     }
 
-    // 4. Obligation violation flags at step k: guard && !cond
+    // 4. Assumption & obligation violation flags at step k
+    for (i, a) in machine.assumes.iter().enumerate() {
+        writeln!(
+            out,
+            "(define-const {prefix}assume_{k}_{i} Bool {prefix}n_{k}_{})",
+            a.cond.0
+        )
+        .unwrap();
+    }
     for (i, ob) in machine.obligations.iter().enumerate() {
         writeln!(
             out,

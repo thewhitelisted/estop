@@ -222,6 +222,8 @@ pub enum DomainBound {
     IntRange { min: i64, max: i64 },
     /// If `cond_state` is `false`, this integer slot must equal `0` (e.g., `!pending => age == 0`).
     ImpliesZero { cond_state: StateId },
+    /// If `cond_state` is `true`, this integer slot must be `< bound` (e.g., `pending => age < max_scans`).
+    ImpliesLt { cond_state: StateId, bound: i64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,6 +325,12 @@ pub struct Obligation {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Assume {
+    pub name: String,
+    pub cond: NodeId,
+}
+
 /// Flat, acyclic, guarded-SSA single-scan transition machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanMachine {
@@ -334,6 +342,7 @@ pub struct ScanMachine {
     pub node_types: Vec<Type>,
     pub next_state: Vec<NodeId>,
     pub next_outputs: Vec<NodeId>,
+    pub assumes: Vec<Assume>,
     pub obligations: Vec<Obligation>,
 }
 
@@ -475,12 +484,41 @@ pub struct ScanMachineBuilder {
     nodes: Vec<Expr>,
     node_types: Vec<Type>,
     intern: HashMap<Expr, NodeId>,
+    pub assumes: Vec<Assume>,
     pub obligations: Vec<Obligation>,
 }
 
 impl ScanMachineBuilder {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Reconstruct a mutable builder from an existing `ScanMachine` (for attaching spec monitors).
+    pub fn from_machine(m: ScanMachine) -> (Self, Vec<NodeId>, Vec<NodeId>) {
+        let mut intern = HashMap::with_capacity(m.nodes.len());
+        for (i, expr) in m.nodes.iter().enumerate() {
+            intern.insert(expr.clone(), NodeId(i as u32));
+        }
+        let b = Self {
+            enums: m.enums,
+            inputs: m.inputs,
+            outputs: m.outputs,
+            state: m.state,
+            nodes: m.nodes,
+            node_types: m.node_types,
+            intern,
+            assumes: m.assumes,
+            obligations: m.obligations,
+        };
+        (b, m.next_state, m.next_outputs)
+    }
+
+    pub fn add_assume(&mut self, name: impl Into<String>, cond: NodeId) {
+        debug_assert_eq!(self.node_type(cond), Type::Bool);
+        self.assumes.push(Assume {
+            name: name.into(),
+            cond,
+        });
     }
 
     pub fn add_enum(&mut self, decl: EnumDecl) -> EnumId {
@@ -1016,6 +1054,7 @@ impl ScanMachineBuilder {
             node_types: self.node_types,
             next_state,
             next_outputs,
+            assumes: self.assumes,
             obligations: self.obligations,
         }
     }

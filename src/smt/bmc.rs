@@ -59,6 +59,7 @@ pub enum VerifyStatus {
     Verified { depth: usize },
     Proved { k: usize },
     Counterexample,
+    Vacuous,
     Timeout,
 }
 
@@ -103,6 +104,9 @@ pub fn verify_bmc(machine: &ScanMachine, cfg: &BmcConfig) -> Result<BmcResult, S
             allow_pwr,
         );
         emit_step_transition(&mut step_smt, machine, "", k);
+        for i in 0..machine.assumes.len() {
+            writeln!(step_smt, "(assert assume_{k}_{i})").unwrap();
+        }
         if allow_pwr && k >= 1 {
             emit_power_cycle_budget(&mut step_smt, k, cfg.max_power_cycles);
         }
@@ -138,6 +142,31 @@ pub fn verify_bmc(machine: &ScanMachine, cfg: &BmcConfig) -> Result<BmcResult, S
                     counterexample: None,
                 });
             }
+        }
+    }
+
+    // Full-horizon vacuity guard: if [[assume]] clauses exist, verify at least one valid trace exists.
+    if !machine.assumes.is_empty() {
+        match sess.check_sat()? {
+            CheckSat::Unsat => {
+                if let Some(p) = &cfg.dump_smt {
+                    sess.dump_transcript(p)?;
+                }
+                return Ok(BmcResult {
+                    status: VerifyStatus::Vacuous,
+                    counterexample: None,
+                });
+            }
+            CheckSat::Unknown => {
+                if let Some(p) = &cfg.dump_smt {
+                    sess.dump_transcript(p)?;
+                }
+                return Ok(BmcResult {
+                    status: VerifyStatus::Timeout,
+                    counterexample: None,
+                });
+            }
+            CheckSat::Sat => {}
         }
     }
 
@@ -185,6 +214,9 @@ fn run_kinduction_step(
     for t in 0..=k {
         emit_step_inputs(&mut smt, machine, t, cfg.dt_min, cfg.dt_max, allow_pwr);
         emit_step_transition(&mut smt, machine, "", t);
+        for i in 0..machine.assumes.len() {
+            writeln!(smt, "(assert assume_{t}_{i})").unwrap();
+        }
     }
     if allow_pwr && k >= 1 {
         emit_power_cycle_budget(&mut smt, k, cfg.max_power_cycles);
@@ -307,13 +339,20 @@ fn extract_and_verify_cex(
     let mut ws = EvalWorkspace::new(machine);
 
     for (t, step) in steps.iter().enumerate() {
-        let eval_viol = ws.step(
-            machine,
-            &mut eval_state,
-            &step.inputs,
-            step.dt_ms,
-            step.power_cycle,
-        );
+        let eval_viol = ws
+            .step(
+                machine,
+                &mut eval_state,
+                &step.inputs,
+                step.dt_ms,
+                step.power_cycle,
+            )
+            .to_vec();
+        if !ws.assumes_hold(machine) {
+            return Err(SolverError::SoundnessMismatch(format!(
+                "assumption violated in concrete replay at scan {t}"
+            )));
+        }
         if eval_state.outputs != step.outputs {
             return Err(SolverError::SoundnessMismatch(format!(
                 "output mismatch at scan {t}: concrete={:?}, smt={:?}",

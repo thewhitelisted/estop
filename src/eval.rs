@@ -154,4 +154,13 @@ impl EvalWorkspace {
     pub fn node_val(&self, id: crate::ir::NodeId) -> Val {
         self.node_vals[id.0 as usize]
     }
+
+    /// Returns `true` iff all `[[assume]]` predicates held on the most recently evaluated scan.
+    #[inline]
+    pub fn assumes_hold(&self, machine: &ScanMachine) -> bool {
+        machine
+            .assumes
+            .iter()
+            .all(|a| self.node_vals[a.cond.0 as usize].as_bool())
+    }
 }
