@@ -1,0 +1,51 @@
+# Safety contract for the Pressurized Chemical Batch Reactor
+
+[faults]
+dt_range = [5, 20]
+max_power_cycles = 1
+stuck_at = ["pressure_kpa", "lid_closed", "start_btn"]
+bounce = ["start_btn", "reset_btn"]
+
+[[assume]]
+name = "valid_pressure"
+expr = "inp.pressure_kpa >= 0 and inp.pressure_kpa <= 2000"
+
+[[assume]]
+name = "valid_temp"
+expr = "inp.temp_c >= -40 and inp.temp_c <= 500"
+
+[[invariant]]
+name = "valve_mutex"
+expr = "not (out.intake_valve and out.vent_valve)"
+
+[[invariant]]
+name = "lid_interlock"
+expr = "implies(not inp.lid_closed, not out.heater_on and not out.intake_valve)"
+
+[[invariant]]
+name = "overpressure_safe"
+expr = "implies(inp.pressure_kpa > 500, not out.intake_valve and not out.heater_on)"
+
+[[invariant]]
+name = "no_auto_restart_after_power_cycle"
+expr = "implies(power_cycled and not inp.start_btn, not out.intake_valve and not out.heater_on and (st.phase == Phase.IDLE or st.phase == Phase.FAULT))"
+
+[[invariant]]
+name = "purge_starts_fresh"
+expr = "implies(prev(st.phase) == Phase.IDLE and st.phase == Phase.PURGE, st.purge_ton.et == 0)"
+
+[[invariant]]
+name = "no_instant_purge_to_fill"
+expr = "implies(prev(st.phase) == Phase.IDLE, st.phase != Phase.FILL)"
+
+[[within]]
+name = "estop_shutdown"
+trigger = "inp.estop"
+response = "not out.intake_valve and not out.heater_on"
+max_scans = 0
+
+[[within]]
+name = "overpressure_vent"
+trigger = "inp.pressure_kpa > 500"
+response = "out.vent_valve and not out.intake_valve"
+max_scans = 1
