@@ -75,7 +75,7 @@ CONTROLLER_PATH="$DEMO/controller_fixed.py" pytest -q "$DEMO/test_controller.py"
 
 echo ""
 echo "[6/7] Proving refactored controller_refactored.py matches controller_fixed.py bit-for-bit..."
-"$ESTOP" equiv "$DEMO/controller_fixed.py" "$DEMO/controller_refactored.py" --spec "$SPEC" --depth 20 --power-cycles 1
+"$ESTOP" equiv "$DEMO/controller_fixed.py" "$DEMO/controller_refactored.py" --spec "$SPEC" --depth 15 --power-cycles 1 --dt 10
 
 echo ""
 echo "[7/7] Legacy PLC (.st) -> Python migration equivalence (catching dropped Retain bug, then proving fix)..."

@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::eval::{EvalWorkspace, MachineState};
 use crate::ir::{Expr, InputId, ObligationId, ObligationKind, ScanMachine, Type, Val};
 use crate::smt::bmc::{BmcConfig, VerifyStatus};
-use crate::smt::encode::{emit_step_inputs, emit_step_transition, emit_step0_state};
+use crate::smt::encode::{
+    emit_power_cycle_budget_step, emit_step_inputs, emit_step_transition, emit_step0_state,
+};
 use crate::smt::solver::{CheckSat, SolverError, SolverSession, parse_smt_val};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,7 +232,7 @@ pub fn verify_equiv(
             writeln!(step_smt, "(assert a_assume_{k}_{i})").unwrap();
         }
         if allow_pwr && k >= 1 {
-            emit_pwr_budget(&mut step_smt, k, cfg.max_power_cycles);
+            emit_power_cycle_budget_step(&mut step_smt, k, cfg.max_power_cycles);
         }
         sess.send(&step_smt)?;
 
@@ -358,9 +360,9 @@ fn run_equiv_kinduction(
         for i in 0..ma.assumes.len() {
             writeln!(smt, "(assert a_assume_{t}_{i})").unwrap();
         }
-    }
-    if allow_pwr && k >= 1 {
-        emit_pwr_budget(&mut smt, k, cfg.max_power_cycles);
+        if allow_pwr && t >= 1 {
+            emit_power_cycle_budget_step(&mut smt, t, cfg.max_power_cycles);
+        }
     }
     for t in 0..k {
         let viol = format_miter_violation(t, out_pairs, faults_a, faults_b);
@@ -370,23 +372,6 @@ fn run_equiv_kinduction(
     writeln!(smt, "(assert {viol_k})").unwrap();
     sess.send(&smt)?;
     sess.check_sat()
-}
-
-fn emit_pwr_budget(out: &mut String, max_k: usize, budget: usize) {
-    if budget >= max_k {
-        return;
-    }
-    if max_k == 1 {
-        if budget == 0 {
-            writeln!(out, "(assert (not pwr_1))").unwrap();
-        }
-        return;
-    }
-    let mut sum = String::from("(ite pwr_1 (_ bv1 32) (_ bv0 32))");
-    for t in 2..=max_k {
-        sum = format!("(bvadd {sum} (ite pwr_{t} (_ bv1 32) (_ bv0 32)))");
-    }
-    writeln!(out, "(assert (bvule {sum} (_ bv{budget} 32)))").unwrap();
 }
 
 /// Extract model and run the **mandatory dual-machine concrete-evaluator soundness oracle**.

@@ -366,3 +366,50 @@ fn encode_expr(expr: &Expr, machine: &ScanMachine, prefix: &str, k: usize) -> St
         }
     }
 }
+
+/// Emit O(1)-per-step incremental power-cycle budget constraint for scan `k >= 1`:
+/// enforces `sum_{t=1..=k} ite(pwr_t, 1, 0) <= budget` without overflow.
+///
+/// - For `budget == 1`: pure Boolean sequential counter (`pwr_seen_k`), zero bitvector adders.
+/// - For `budget >= 2`: minimal-width running counter `pwr_cnt_k` wide enough for `budget + 1`
+///   so `bvadd` never wraps.
+pub fn emit_power_cycle_budget_step(out: &mut String, k: usize, budget: usize) {
+    if k == 0 || budget >= u32::MAX as usize {
+        return;
+    }
+    if budget == 0 {
+        writeln!(out, "(assert (not pwr_{k}))").unwrap();
+        return;
+    }
+    if budget == 1 {
+        if k == 1 {
+            writeln!(out, "(define-fun pwr_seen_1 () Bool pwr_1)").unwrap();
+        } else {
+            let prev = k - 1;
+            writeln!(out, "(assert (not (and pwr_seen_{prev} pwr_{k})))").unwrap();
+            writeln!(
+                out,
+                "(define-fun pwr_seen_{k} () Bool (or pwr_seen_{prev} pwr_{k}))"
+            )
+            .unwrap();
+        }
+        return;
+    }
+    // General budget >= 2: since pwr_cnt_{k-1} <= budget, pwr_cnt_{k-1} + 1 <= budget + 1 < 2^w.
+    let w = (((budget as u64) + 1).ilog2() + 1).clamp(2, 32);
+    if k == 1 {
+        writeln!(
+            out,
+            "(define-fun pwr_cnt_1 () (_ BitVec {w}) (ite pwr_1 (_ bv1 {w}) (_ bv0 {w})))"
+        )
+        .unwrap();
+    } else {
+        let prev = k - 1;
+        writeln!(
+            out,
+            "(define-fun pwr_cnt_{k} () (_ BitVec {w}) (bvadd pwr_cnt_{prev} (ite pwr_{k} (_ bv1 {w}) (_ bv0 {w}))))"
+        )
+        .unwrap();
+        writeln!(out, "(assert (bvule pwr_cnt_{k} (_ bv{budget} {w})))").unwrap();
+    }
+}

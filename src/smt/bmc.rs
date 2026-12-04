@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::eval::{EvalWorkspace, MachineState};
 use crate::ir::{Expr, ObligationId, ScanMachine, Type, Val};
-use crate::smt::encode::{emit_step_inputs, emit_step_transition, emit_step0_state};
+use crate::smt::encode::{
+    emit_power_cycle_budget_step, emit_step_inputs, emit_step_transition, emit_step0_state,
+};
 use crate::smt::solver::{CheckSat, SolverError, SolverKind, SolverSession, parse_smt_val};
 
 #[derive(Debug, Clone)]
@@ -101,7 +103,7 @@ pub fn verify_bmc(machine: &ScanMachine, cfg: &BmcConfig) -> Result<BmcResult, S
             writeln!(step_smt, "(assert assume_{k}_{i})").unwrap();
         }
         if allow_pwr && k >= 1 {
-            emit_power_cycle_budget(&mut step_smt, k, cfg.max_power_cycles);
+            emit_power_cycle_budget_step(&mut step_smt, k, cfg.max_power_cycles);
         }
         sess.send(&step_smt)?;
 
@@ -210,9 +212,9 @@ fn run_kinduction_step(
         for i in 0..machine.assumes.len() {
             writeln!(smt, "(assert assume_{t}_{i})").unwrap();
         }
-    }
-    if allow_pwr && k >= 1 {
-        emit_power_cycle_budget(&mut smt, k, cfg.max_power_cycles);
+        if allow_pwr && t >= 1 {
+            emit_power_cycle_budget_step(&mut smt, t, cfg.max_power_cycles);
+        }
     }
     // Assume no violations on steps 0..k-1
     for t in 0..k {
@@ -238,24 +240,6 @@ fn format_any_viol(prefix: &str, k: usize, count: usize) -> String {
         s.push(')');
         s
     }
-}
-
-fn emit_power_cycle_budget(out: &mut String, max_k: usize, budget: usize) {
-    // At most `max_k` scans (1..=max_k) can power-cycle; if budget >= max_k, constraint is trivially true.
-    if budget >= max_k {
-        return;
-    }
-    if max_k == 1 {
-        if budget == 0 {
-            writeln!(out, "(assert (not pwr_1))").unwrap();
-        }
-        return;
-    }
-    let mut sum = String::from("(ite pwr_1 (_ bv1 32) (_ bv0 32))");
-    for t in 2..=max_k {
-        sum = format!("(bvadd {sum} (ite pwr_{t} (_ bv1 32) (_ bv0 32)))");
-    }
-    writeln!(out, "(assert (bvule {sum} (_ bv{budget} 32)))").unwrap();
 }
 
 /// Extract model from solver and run the **mandatory concrete-evaluator soundness oracle**.

@@ -427,3 +427,55 @@ expr = "implies(scan_index == 0, prev(0 == inp.val))"
     let res = verify_bmc(&m, &default_cfg(3, 100_000)).unwrap();
     assert_eq!(res.status, VerifyStatus::Verified { depth: 3 });
 }
+
+#[test]
+fn power_cycle_budget_exact_for_1_2_and_3() {
+    let src = r#"
+from dataclasses import dataclass
+from estop_rt import Retain
+
+@dataclass
+class Inputs:
+    pass
+
+@dataclass
+class Outputs:
+    cycles: int = 0
+
+@dataclass
+class State:
+    armed: bool = False
+    booted: Retain[bool] = False
+    cycles: Retain[int] = 0
+
+def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
+    if st.booted and not st.armed:
+        st.cycles = st.cycles + 1
+    st.booted = True
+    st.armed = True
+    out.cycles = st.cycles
+"#;
+    for budget in [1usize, 2, 3] {
+        // Upper bound `out.cycles <= budget` MUST verify over depth 6
+        let sp_ok = SpecFile::parse_toml(&format!(
+            "[[invariant]]\nname = \"at_most_{budget}\"\nexpr = \"out.cycles <= {budget}\"\n"
+        ))
+        .unwrap();
+        let m_ok = attach_spec(compile_python(src, "pwr_cnt.py").unwrap(), &sp_ok).unwrap();
+        let res_ok = verify_bmc(&m_ok, &default_cfg(6, budget)).unwrap();
+        assert_eq!(res_ok.status, VerifyStatus::Verified { depth: 6 });
+
+        // Tighter bound `out.cycles <= budget - 1` MUST find a counterexample with `budget` power cycles
+        let less = budget - 1;
+        let sp_fail = SpecFile::parse_toml(&format!(
+            "[[invariant]]\nname = \"at_most_{less}\"\nexpr = \"out.cycles <= {less}\"\n"
+        ))
+        .unwrap();
+        let m_fail = attach_spec(compile_python(src, "pwr_cnt.py").unwrap(), &sp_fail).unwrap();
+        let res_fail = verify_bmc(&m_fail, &default_cfg(6, budget)).unwrap();
+        assert_eq!(res_fail.status, VerifyStatus::Counterexample);
+        let cex = res_fail.counterexample.unwrap();
+        let pwr_count = cex.steps.iter().filter(|s| s.power_cycle).count();
+        assert_eq!(pwr_count, budget);
+    }
+}
