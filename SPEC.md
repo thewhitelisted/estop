@@ -120,7 +120,7 @@ controller.py (or Week-2 stretch .st)
   - `obligations: Vec<Obligation>` (`Overflow`, `DivByZero`, `InlineAssert`, `SpecInvariant`, `WithinTimeout`, each with `guard`, `cond`, `span`, `msg`; violated iff `guard && !cond`)
 - **Totalized Node Semantics:** Every `Expr` evaluates totally in a single unconditional linear pass over a pre-allocated `Vec<Val>` (no panics on dead branches; div-by-zero yields `0`, BV arithmetic wraps). Soundness relies exclusively on `obligations` under `guard && !cond`.
 - **SMT-LIB2 Backend:** Pure `QF_BV` over stdin/stdout supporting `--solver z3` (default) and `--solver bitwuzla`, `--dump-smt <path>`, `--timeout-ms`. Emits flat per-step `(define-const ...)` bindings and uses incremental `push`/`pop` across `k = 0..=K`.
-- **BMC & Optional k-Induction:** BMC core (`--depth 30` default). Opt-in `--kinduction` proves BMC base case `0..k-1` first, constrains step-case `s_0` with structural domain invariants (`Enum < variant_count`, `0 <= timer.et <= pt`, `[[within]]` `0 <= age <= max_scans` and `!pending => age == 0`), and rejects specs referencing `scan_index`.
+- **BMC & Optional k-Induction:** BMC core (`--depth 30` default). Opt-in `--kinduction` proves BMC base case `0..k-1` first, constrains step-case `s_0` with structural domain invariants (`Enum < variant_count`, `0 <= timer.et <= pt`, `[[within]]` `0 <= age <= max_scans`, `pending => age < max_scans`, and `!pending => age == 0`), and rejects specs referencing `scan_index`.
 - **Mandatory Soundness Oracle:** Every SMT `SAT` trace is replayed through the concrete evaluator asserting bit-for-bit agreement on every state slot/output, exact triggered obligation at scan `k`, and no obligation fired at any scan `< k` (discrepancy $\Rightarrow$ exit `3` `INTERNAL SOUNDNESS ERROR`).
 - **3-Way Differential Test Suite (`cargo test`):** `Rust concrete eval == CPython estop_rt.py == SMT 1-step` across negative `//`/`%`, overflow boundaries, casts, skipped conditional FBs, and timer edges.
 - **Equivalence Miter (`estop equiv`):** Matches `Inputs`/`Outputs` by canonical name + exact type (optional `--ignore-case` for ST), decouples `State`, shares `inp_k`/`dt_k`/`PowerCycle`, applies optional `--spec` `[[assume]]`s, and fails on `out_A != out_B` OR `Overflow`/`DivByZero` in either machine.
@@ -133,10 +133,10 @@ controller.py (or Week-2 stretch .st)
 - **Built-in Helpers:** `inp.*`, `out.*`, optional white-box `st.*`, 1-level `prev(...)` (no nested `prev(prev(...))`; scan 0 uses initial default), `rose(x)`, `fell(x)`, `implies(a, b)`, `scan_index`, `power_cycled` (`False` on scan 0).
 - **`[[assume]]`:** Pre-scan observables only (`inp`, `dt_ms`, `scan_index`, `power_cycled`, `prev(...)`); hard-reject current-scan `out` or post-scan `st`. Vacuity guard runs before reporting `VERIFIED` (`VACUOUS SPEC` $\Rightarrow$ exit `2`).
 - **`[[invariant]]` & `[[within]]`:** Observer-isolated (monitor shadow slots never reset on `PowerCycle`).
-  - Exact 1-counter `[[within]]` monitor (`pending = False, age = 0`, evaluated post-scan):
+  - Exact 1-counter `[[within]]` monitor (`pending = False, age = 0`, evaluated post-scan; violated uniformly iff `pending' && age' >= max_scans`):
     - If `response`: `pending' = False, age' = 0`.
-    - Else if `pending`: `pending' = True, age' = age + 1`; violated iff `age' > max_scans`.
-    - Else if `trigger`: `pending' = True, age' = 0`; violated iff `max_scans == 0`.
+    - Else if `pending`: `pending' = True, age' = age + 1`.
+    - Else if `trigger`: `pending' = True, age' = 0`.
     - Else: `pending' = False, age' = 0`.
   - Warn if BMC `--depth <= max_scans`.
 - **Faults:** Strictly plant-free. `power_cycle` & `scan_jitter` shared by SMT + fuzzer; `stuck_at` & `bounce` first-class fuzzer schedules. Precedence: CLI flags > `[faults]` in `spec.toml` > defaults.

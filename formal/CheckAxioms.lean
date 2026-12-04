@@ -1,0 +1,15 @@
+import EstopKernel
+
+#print axioms EstopKernel.checked_add32_refines_int
+#print axioms EstopKernel.checked_sub32_refines_int
+#print axioms EstopKernel.checked_neg32_refines_int
+#print axioms EstopKernel.checked_mul32_refines_int
+#print axioms EstopKernel.checked_umul32_refines_nat
+#print axioms EstopKernel.checked_add16_refines_int
+#print axioms EstopKernel.checked_mul16_refines_int
+#print axioms EstopKernel.bvFloorDiv32_refines_fdiv
+#print axioms EstopKernel.bvSmod32_refines_fmod
+#print axioms EstopKernel.tonStep_preserves_bounds
+#print axioms EstopKernel.tofStep_preserves_bounds
+#print axioms EstopKernel.tpStep_preserves_bounds
+#print axioms EstopKernel.within_monitor_sound_and_complete

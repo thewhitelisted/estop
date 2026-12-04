@@ -547,3 +547,93 @@ print(json.dumps(all_outs))
         }
     }
 }
+
+#[test]
+fn three_way_faulting_overflow_and_div_by_zero_agreement() {
+    let src = r#"
+from dataclasses import dataclass
+from estop_rt import u16
+
+@dataclass
+class Inputs:
+    mode: int = 0
+    a: int = 0
+    b: int = 1
+
+@dataclass
+class Outputs:
+    res: int = 0
+    u: u16 = 0
+
+@dataclass
+class State:
+    pass
+
+def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
+    if inp.mode == 0:
+        out.res = inp.a // inp.b
+    elif inp.mode == 1:
+        out.u = u16(inp.a)
+    else:
+        out.res = inp.a + inp.b
+"#;
+
+    let m = compile_python(src, "faults.py").unwrap();
+    // Scan 0: div-by-zero (mode=0, b=0) -> Rust & Z3 fire div_by_zero, CPython raises ZeroDivisionError
+    // Scan 1: cast overflow (mode=1, a=-1) -> Rust & Z3 fire cast_overflow, CPython raises OverflowError
+    // Scan 2: i32::MIN // -1 (mode=0, a=MIN, b=-1) -> Rust & Z3 fire div_overflow
+    // Scan 3: i32::MAX + 1 (mode=2, a=MAX, b=1) -> Rust & Z3 fire add_overflow
+    let trace = vec![
+        (vec![Val::I32(0), Val::I32(10), Val::I32(0)], 10, false),
+        (vec![Val::I32(1), Val::I32(-1), Val::I32(1)], 10, false),
+        (vec![Val::I32(0), Val::I32(i32::MIN), Val::I32(-1)], 10, false),
+        (vec![Val::I32(2), Val::I32(i32::MAX), Val::I32(1)], 10, false),
+    ];
+
+    // 1. Assert Rust concrete eval == Z3 SMT-LIB2 bit-for-bit on both outputs AND fired obligations!
+    let _ = verify_rust_vs_smt_trace(&m, &trace);
+
+    // 2. Assert exact obligation names fired in Rust
+    let mut st = MachineState::cold_start(&m);
+    let mut ws = EvalWorkspace::new(&m);
+    let expected_ob_names = ["div_by_zero", "cast_overflow", "div_overflow", "add_overflow"];
+    for (k, (inputs, dt, pwr)) in trace.iter().enumerate() {
+        let viols = ws.step(&m, &mut st, inputs, *dt, *pwr);
+        let names: Vec<&str> = viols
+            .iter()
+            .map(|id| m.obligations[id.0 as usize].name.as_str())
+            .collect();
+        assert_eq!(names, vec![expected_ob_names[k]], "scan {k}");
+    }
+
+    // 3. Assert CPython raises ZeroDivisionError on scan 0 and OverflowError on scan 1
+    let py_check = format!(
+        r#"
+{src}
+st = State()
+out = Outputs()
+try:
+    scan(Inputs(mode=0, a=10, b=0), st, out, 10)
+    raise AssertionError("expected ZeroDivisionError")
+except ZeroDivisionError:
+    pass
+try:
+    scan(Inputs(mode=1, a=-1, b=1), st, out, 10)
+    raise AssertionError("expected OverflowError")
+except OverflowError:
+    pass
+print("OK")
+"#
+    );
+    let output = Command::new("python3")
+        .env("PYTHONPATH", ".")
+        .arg("-c")
+        .arg(&py_check)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == "OK",
+        "CPython fault check failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

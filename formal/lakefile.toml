@@ -1,0 +1,10 @@
+name = "estop_kernel"
+version = "0.1.0"
+defaultTargets = ["EstopKernel"]
+
+[leanOptions]
+warningAsError = true
+autoImplicit = false
+
+[[lean_lib]]
+name = "EstopKernel"
