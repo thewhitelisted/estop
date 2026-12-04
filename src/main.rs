@@ -656,11 +656,20 @@ fn cmd_fuzz(path: &Path, opts: &FuzzOpts, format: OutputFormat) {
                         "{}",
                         render_waveform(&machine, cex, opts.all_signals, should_use_color())
                     );
-                    println!(
-                        "\n  Reproduce with: estop fuzz {} --seed {}",
-                        path.display(),
-                        res.seed
-                    );
+                    let mut repro = format!("estop fuzz {}", path.display());
+                    if let Some(ref sp) = opts.spec {
+                        repro.push_str(&format!(" --spec {}", sp.display()));
+                    }
+                    repro.push_str(&format!(" --seed {}", res.seed));
+                    if dt_min != dt_max {
+                        repro.push_str(&format!(" --dt-range {dt_min}..{dt_max}"));
+                    } else if dt_min != 10 {
+                        repro.push_str(&format!(" --dt {dt_min}"));
+                    }
+                    if max_power_cycles > 0 {
+                        repro.push_str(&format!(" --power-cycles {max_power_cycles}"));
+                    }
+                    println!("\n  Reproduce with: {repro}");
                 }
                 FuzzStatus::AssumesUnsatisfiable => {
                     eprintln!(

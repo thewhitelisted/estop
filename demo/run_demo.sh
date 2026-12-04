@@ -2,16 +2,19 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEMO="$ROOT/demo/batch_reactor"
+cd "$ROOT"
+
+DEMO="demo/batch_reactor"
 SPEC="$DEMO/spec.toml"
+MIG="demo/legacy_migration"
 
 echo "========================================================================"
 echo "  estop Demo — Pressurized Chemical Batch Reactor"
 echo "========================================================================"
 echo ""
 echo "[1/7] Building release binary..."
-cargo build --release --manifest-path "$ROOT/Cargo.toml" --quiet
-ESTOP="$ROOT/target/release/estop"
+cargo build --release --quiet
+ESTOP="./target/release/estop"
 
 echo ""
 echo "[2/7] Running LLM-written pytest suite on controller_buggy.py (ALL PASS)..."
@@ -76,7 +79,6 @@ echo "[6/7] Proving refactored controller_refactored.py matches controller_fixed
 
 echo ""
 echo "[7/7] Legacy PLC (.st) -> Python migration equivalence (catching dropped Retain bug, then proving fix)..."
-MIG="$ROOT/demo/legacy_migration"
 set +e
 "$ESTOP" equiv "$MIG/legacy_interlock.st" "$MIG/migrated_buggy.py" --ignore-case --depth 15 --power-cycles 1 --dt-range 5..20
 RC=$?
