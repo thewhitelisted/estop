@@ -6,10 +6,15 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
 use estop::frontend::compile_python;
-use estop::smt::{
-    BmcConfig, Counterexample, EquivCounterexample, SolverError, SolverKind, VerifyStatus,
-    verify_bmc, verify_equiv,
+use estop::fuzz::{FuzzConfig, FuzzStatus, run_fuzzer};
+use estop::report::{
+    JsonCounterexample, JsonEquivCounterexample, counterexample_to_json,
+    equiv_counterexample_to_json, render_equiv_waveform, render_waveform, should_use_color,
 };
+use estop::shrink::{
+    ShrinkOpts, shrink_counterexample, simplify_equiv_counterexample, simplify_smt_counterexample,
+};
+use estop::smt::{BmcConfig, SolverError, SolverKind, VerifyStatus, verify_bmc, verify_equiv};
 use estop::spec::{SpecFile, attach_assumes_only, attach_spec};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -85,6 +90,53 @@ struct VerifyOpts {
     /// Per-query SMT solver timeout in milliseconds
     #[arg(long, default_value_t = 30_000)]
     timeout_ms: u64,
+
+    /// Show all signals (including unchanged signals and internal FB/observer slots) in waveforms
+    #[arg(long)]
+    all_signals: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct FuzzOpts {
+    /// Optional external spec.toml file
+    #[arg(long)]
+    spec: Option<PathBuf>,
+
+    /// Deterministic PRNG seed
+    #[arg(long, default_value_t = 0)]
+    seed: u64,
+
+    /// Number of traces to run (default deterministic stop criterion)
+    #[arg(long, default_value_t = 5000)]
+    traces: usize,
+
+    /// Optional wall-clock time budget in seconds (overrides --traces)
+    #[arg(long)]
+    seconds: Option<f64>,
+
+    /// Maximum scan length per fuzz trace
+    #[arg(long, default_value_t = 100)]
+    max_scans: usize,
+
+    /// Disable 3-pass delta-debugging trace shrinking
+    #[arg(long)]
+    no_shrink: bool,
+
+    /// Fixed scan period in milliseconds (overrides spec.toml)
+    #[arg(long)]
+    dt: Option<i32>,
+
+    /// Scan period jitter range `MIN..MAX` in ms (overrides spec.toml)
+    #[arg(long)]
+    dt_range: Option<String>,
+
+    /// Maximum number of PowerCycle faults per trace (overrides spec.toml)
+    #[arg(long)]
+    power_cycles: Option<usize>,
+
+    /// Show all signals (including unchanged signals and internal FB/observer slots) in waveforms
+    #[arg(long)]
+    all_signals: bool,
 }
 
 #[derive(Subcommand)]
@@ -103,6 +155,13 @@ enum Commands {
         controller: PathBuf,
         #[command(flatten)]
         opts: VerifyOpts,
+    },
+    /// Run seeded physical fault fuzzer with 3-pass DDmin trace shrinking
+    Fuzz {
+        /// Path to controller.py
+        controller: PathBuf,
+        #[command(flatten)]
+        opts: FuzzOpts,
     },
     /// Prove bit-for-bit I/O behavioral equivalence between two controllers
     Equiv {
@@ -142,7 +201,22 @@ struct VerifyReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     warnings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    counterexample: Option<Counterexample>,
+    counterexample: Option<JsonCounterexample>,
+}
+
+#[derive(Serialize)]
+struct FuzzReport {
+    status: &'static str,
+    controller: String,
+    seed: u64,
+    traces_run: usize,
+    rejected_traces: usize,
+    coverage_hits: usize,
+    coverage_total: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    counterexample: Option<JsonCounterexample>,
 }
 
 #[derive(Serialize)]
@@ -156,7 +230,7 @@ struct EquivReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     warnings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    counterexample: Option<EquivCounterexample>,
+    counterexample: Option<JsonEquivCounterexample>,
 }
 
 #[derive(Serialize)]
@@ -173,6 +247,9 @@ fn main() {
         }
         Commands::Verify { controller, opts } => {
             cmd_verify(&controller, &opts, cli.format);
+        }
+        Commands::Fuzz { controller, opts } => {
+            cmd_fuzz(&controller, &opts, cli.format);
         }
         Commands::Equiv {
             prog_a,
@@ -247,8 +324,14 @@ fn parse_dt_range(s: &str) -> Result<(i32, i32), String> {
     Ok((lo, hi))
 }
 
-fn resolve_bmc_config(opts: &VerifyOpts, spec: Option<&SpecFile>, format: OutputFormat) -> BmcConfig {
-    if opts.dt.is_some() && opts.dt_range.is_some() {
+fn resolve_dt_and_pwr(
+    dt: Option<i32>,
+    dt_range: Option<&str>,
+    power_cycles: Option<usize>,
+    spec: Option<&SpecFile>,
+    format: OutputFormat,
+) -> (i32, i32, usize) {
+    if dt.is_some() && dt_range.is_some() {
         emit_error(
             format,
             "error",
@@ -257,13 +340,12 @@ fn resolve_bmc_config(opts: &VerifyOpts, spec: Option<&SpecFile>, format: Output
         );
     }
 
-    // Precedence: CLI flags > [faults] in spec.toml > defaults (10ms fixed, 0 power cycles)
-    let (dt_min, dt_max) = if let Some(dt) = opts.dt {
-        if dt < 1 {
-            emit_error(format, "error", format!("--dt must be >= 1, got {dt}"), 2);
+    let (dt_min, dt_max) = if let Some(d) = dt {
+        if d < 1 {
+            emit_error(format, "error", format!("--dt must be >= 1, got {d}"), 2);
         }
-        (dt, dt)
-    } else if let Some(ref range_s) = opts.dt_range {
+        (d, d)
+    } else if let Some(range_s) = dt_range {
         match parse_dt_range(range_s) {
             Ok(r) => r,
             Err(e) => emit_error(format, "error", e, 2),
@@ -271,8 +353,8 @@ fn resolve_bmc_config(opts: &VerifyOpts, spec: Option<&SpecFile>, format: Output
     } else if let Some(sp) = spec {
         if let Some([lo, hi]) = sp.faults.dt_range {
             (lo, hi)
-        } else if let Some(dt) = sp.faults.dt_ms {
-            (dt, dt)
+        } else if let Some(d) = sp.faults.dt_ms {
+            (d, d)
         } else {
             (10, 10)
         }
@@ -280,11 +362,21 @@ fn resolve_bmc_config(opts: &VerifyOpts, spec: Option<&SpecFile>, format: Output
         (10, 10)
     };
 
-    let max_power_cycles = opts
-        .power_cycles
+    let max_power_cycles = power_cycles
         .or_else(|| spec.and_then(|s| s.faults.max_power_cycles))
         .unwrap_or(0);
 
+    (dt_min, dt_max, max_power_cycles)
+}
+
+fn resolve_bmc_config(opts: &VerifyOpts, spec: Option<&SpecFile>, format: OutputFormat) -> BmcConfig {
+    let (dt_min, dt_max, max_power_cycles) = resolve_dt_and_pwr(
+        opts.dt,
+        opts.dt_range.as_deref(),
+        opts.power_cycles,
+        spec,
+        format,
+    );
     BmcConfig {
         depth: opts.depth,
         dt_min,
@@ -364,13 +456,19 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
     }
 
     let cfg = resolve_bmc_config(opts, spec.as_ref(), format);
-    let res = match verify_bmc(&machine, &cfg) {
+    let mut res = match verify_bmc(&machine, &cfg) {
         Ok(r) => r,
         Err(SolverError::SoundnessMismatch(msg)) => {
             emit_error(format, "error", format!("INTERNAL SOUNDNESS ERROR: {msg}"), 3)
         }
         Err(e) => emit_error(format, "error", e.to_string(), 2),
     };
+
+    // Pass 3 signal & fault simplification on SMT SAT counterexample (re-checked by concrete oracle)
+    if let Some(cex) = res.counterexample.take() {
+        let s_opts = ShrinkOpts::new(cfg.dt_min, cfg.dt_max, cfg.max_power_cycles);
+        res.counterexample = Some(simplify_smt_counterexample(&machine, &cex, s_opts));
+    }
 
     let (status_str, proved_k, exit_code) = match res.status {
         VerifyStatus::Verified { .. } => ("verified", None, 0),
@@ -388,7 +486,10 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
                 depth: cfg.depth,
                 proved_k,
                 warnings,
-                counterexample: res.counterexample,
+                counterexample: res
+                    .counterexample
+                    .as_ref()
+                    .map(|c| counterexample_to_json(&machine, c)),
             };
             println!("{}", serde_json::to_string_pretty(&rep).unwrap());
         }
@@ -417,22 +518,10 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
                 }
                 VerifyStatus::Counterexample => {
                     let cex = res.counterexample.as_ref().unwrap();
-                    let names: Vec<String> = cex
-                        .violated
-                        .iter()
-                        .map(|id| {
-                            let ob = &machine.obligations[id.0 as usize];
-                            format!("{} [{}]: {}", ob.name, ob.kind, ob.message)
-                        })
-                        .collect();
-                    println!(
-                        "COUNTEREXAMPLE {} at scan {}:",
-                        path.display(),
-                        cex.failing_scan
+                    print!(
+                        "{}",
+                        render_waveform(&machine, cex, opts.all_signals, should_use_color())
                     );
-                    for n in names {
-                        println!("  - {n}");
-                    }
                 }
                 VerifyStatus::Vacuous => {
                     eprintln!(
@@ -442,6 +531,135 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
                 }
                 VerifyStatus::Timeout => {
                     eprintln!("TIMEOUT: SMT solver exceeded {}ms", opts.timeout_ms);
+                }
+            }
+        }
+    }
+
+    if exit_code != 0 {
+        process::exit(exit_code);
+    }
+}
+
+fn cmd_fuzz(path: &Path, opts: &FuzzOpts, format: OutputFormat) {
+    let mut machine = load_controller(path, format);
+    let spec = opts.spec.as_deref().map(|p| load_spec(p, format));
+
+    if let Some(ref sp) = spec {
+        machine = match attach_spec(machine, sp) {
+            Ok(m) => m,
+            Err(e) => emit_error(format, "error", e.to_string(), 2),
+        };
+    }
+
+    let (dt_min, dt_max, max_power_cycles) = resolve_dt_and_pwr(
+        opts.dt,
+        opts.dt_range.as_deref(),
+        opts.power_cycles,
+        spec.as_ref(),
+        format,
+    );
+
+    let stuck_at_ports: Vec<usize> = spec
+        .as_ref()
+        .map(|sp| {
+            sp.faults
+                .stuck_at
+                .iter()
+                .filter_map(|name| machine.inputs.iter().position(|p| &p.name == name))
+                .collect()
+        })
+        .unwrap_or_default();
+    let bounce_ports: Vec<usize> = spec
+        .as_ref()
+        .map(|sp| {
+            sp.faults
+                .bounce
+                .iter()
+                .filter_map(|name| machine.inputs.iter().position(|p| &p.name == name))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let cfg = FuzzConfig {
+        seed: opts.seed,
+        max_traces: opts.traces,
+        max_seconds: opts.seconds,
+        max_scans: opts.max_scans,
+        dt_min,
+        dt_max,
+        max_power_cycles,
+        stuck_at_ports,
+        bounce_ports,
+    };
+
+    let mut res = run_fuzzer(&machine, &cfg);
+    if !opts.no_shrink {
+        if let Some(cex) = res.counterexample.take() {
+            let s_opts = ShrinkOpts::new(dt_min, dt_max, max_power_cycles);
+            res.counterexample = Some(shrink_counterexample(&machine, &cex, s_opts));
+        }
+    }
+
+    let (status_str, exit_code) = match res.status {
+        FuzzStatus::Pass => ("verified", 0),
+        FuzzStatus::Counterexample => ("counterexample", 1),
+        FuzzStatus::AssumesUnsatisfiable => ("vacuous", 2),
+    };
+
+    match format {
+        OutputFormat::Json => {
+            let rep = FuzzReport {
+                status: status_str,
+                controller: path.display().to_string(),
+                seed: res.seed,
+                traces_run: res.traces_run,
+                rejected_traces: res.rejected_traces,
+                coverage_hits: res.coverage_hits,
+                coverage_total: res.coverage_total,
+                warnings: res.warnings,
+                counterexample: res
+                    .counterexample
+                    .as_ref()
+                    .map(|c| counterexample_to_json(&machine, c)),
+            };
+            println!("{}", serde_json::to_string_pretty(&rep).unwrap());
+        }
+        OutputFormat::Text => {
+            for w in &res.warnings {
+                eprintln!("warning: {w}");
+            }
+            match res.status {
+                FuzzStatus::Pass => {
+                    println!(
+                        "FUZZ PASS {} (seed={}, traces={}, coverage={}/{}, dt={}..={}ms, power_cycles={})",
+                        path.display(),
+                        res.seed,
+                        res.traces_run,
+                        res.coverage_hits,
+                        res.coverage_total,
+                        dt_min,
+                        dt_max,
+                        max_power_cycles
+                    );
+                }
+                FuzzStatus::Counterexample => {
+                    let cex = res.counterexample.as_ref().unwrap();
+                    print!(
+                        "{}",
+                        render_waveform(&machine, cex, opts.all_signals, should_use_color())
+                    );
+                    println!(
+                        "\n  Reproduce with: estop fuzz {} --seed {}",
+                        path.display(),
+                        res.seed
+                    );
+                }
+                FuzzStatus::AssumesUnsatisfiable => {
+                    eprintln!(
+                        "error: 100% of initial {} traces failed [[assume]] constraints (seed={})",
+                        res.traces_run, res.seed
+                    );
                 }
             }
         }
@@ -478,13 +696,25 @@ fn cmd_equiv(
     }
 
     let cfg = resolve_bmc_config(opts, spec.as_ref(), format);
-    let res = match verify_equiv(&ma, &mb, &cfg, ignore_case) {
+    let mut res = match verify_equiv(&ma, &mb, &cfg, ignore_case) {
         Ok(r) => r,
         Err(SolverError::SoundnessMismatch(msg)) => {
             emit_error(format, "error", format!("INTERNAL SOUNDNESS ERROR: {msg}"), 3)
         }
         Err(e) => emit_error(format, "error", e.to_string(), 2),
     };
+
+    // Pass 3 simplification on SMT equiv counterexample (re-verified by dual concrete oracle)
+    if let Some(cex) = res.counterexample.take() {
+        let s_opts = ShrinkOpts::new(cfg.dt_min, cfg.dt_max, cfg.max_power_cycles);
+        res.counterexample = Some(simplify_equiv_counterexample(
+            &ma,
+            &mb,
+            &cex,
+            s_opts,
+            ignore_case,
+        ));
+    }
 
     let (status_str, proved_k, exit_code) = match res.status {
         VerifyStatus::Verified { .. } => ("verified", None, 0),
@@ -503,7 +733,10 @@ fn cmd_equiv(
                 depth: cfg.depth,
                 proved_k,
                 warnings,
-                counterexample: res.counterexample,
+                counterexample: res
+                    .counterexample
+                    .as_ref()
+                    .map(|c| equiv_counterexample_to_json(&ma, &mb, c)),
             };
             println!("{}", serde_json::to_string_pretty(&rep).unwrap());
         }
@@ -531,24 +764,10 @@ fn cmd_equiv(
                 }
                 VerifyStatus::Counterexample => {
                     let cex = res.counterexample.as_ref().unwrap();
-                    println!(
-                        "NOT EQUIVALENT {} != {} at scan {}:",
-                        prog_a.display(),
-                        prog_b.display(),
-                        cex.failing_scan
+                    print!(
+                        "{}",
+                        render_equiv_waveform(&ma, &mb, cex, opts.all_signals, should_use_color())
                     );
-                    if !cex.mismatching_outputs.is_empty() {
-                        println!(
-                            "  mismatching outputs: {}",
-                            cex.mismatching_outputs.join(", ")
-                        );
-                    }
-                    if !cex.faults_a.is_empty() {
-                        println!("  program A runtime faults: {:?}", cex.faults_a);
-                    }
-                    if !cex.faults_b.is_empty() {
-                        println!("  program B runtime faults: {:?}", cex.faults_b);
-                    }
                 }
                 VerifyStatus::Vacuous => {
                     eprintln!(

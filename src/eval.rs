@@ -155,6 +155,12 @@ impl EvalWorkspace {
         self.node_vals[id.0 as usize]
     }
 
+    /// Inspect the obligations violated on the most recently evaluated scan (zero allocations).
+    #[inline]
+    pub fn violated(&self) -> &[ObligationId] {
+        &self.violated
+    }
+
     /// Returns `true` iff all `[[assume]]` predicates held on the most recently evaluated scan.
     #[inline]
     pub fn assumes_hold(&self, machine: &ScanMachine) -> bool {
