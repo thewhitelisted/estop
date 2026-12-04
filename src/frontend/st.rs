@@ -5,8 +5,7 @@ use std::collections::HashMap;
 
 use crate::frontend::FrontendError;
 use crate::ir::{
-    BinOp, DomainBound, NodeId, OutputId, ScanMachine, ScanMachineBuilder, Span, StateId, Type,
-    Val,
+    BinOp, DomainBound, NodeId, OutputId, ScanMachine, ScanMachineBuilder, Span, StateId, Type, Val,
 };
 
 // ============================================================================
@@ -18,24 +17,24 @@ enum TokKind {
     Ident(String),
     Int(i128),
     TimeMs(i32),
-    Assign,   // :=
-    Arrow,    // =>
-    Ne,       // <>
-    Le,       // <=
-    Ge,       // >=
-    Eq,       // =
-    Lt,       // <
-    Gt,       // >
-    Plus,     // +
-    Minus,    // -
-    Star,     // *
-    Slash,    // /
-    LParen,   // (
-    RParen,   // )
-    Colon,    // :
-    Semi,     // ;
-    Comma,    // ,
-    Dot,      // .
+    Assign, // :=
+    Arrow,  // =>
+    Ne,     // <>
+    Le,     // <=
+    Ge,     // >=
+    Eq,     // =
+    Lt,     // <
+    Gt,     // >
+    Plus,   // +
+    Minus,  // -
+    Star,   // *
+    Slash,  // /
+    LParen, // (
+    RParen, // )
+    Colon,  // :
+    Semi,   // ;
+    Comma,  // ,
+    Dot,    // .
     Eof,
 }
 
@@ -491,9 +490,7 @@ impl Parser {
 
     fn parse_stmt_list(&mut self, terminators: &[&str]) -> Result<Vec<StStmt>, FrontendError> {
         let mut stmts = Vec::new();
-        while self.peek().kind != TokKind::Eof
-            && !terminators.iter().any(|kw| self.is_kw(kw))
-        {
+        while self.peek().kind != TokKind::Eof && !terminators.iter().any(|kw| self.is_kw(kw)) {
             stmts.push(self.parse_stmt()?);
         }
         Ok(stmts)
@@ -559,7 +556,9 @@ impl Parser {
                 self.advance();
                 let (member, _) = self.expect_ident()?;
                 Err(FrontendError::new(
-                    format!("cannot write directly to FB member `{ident}.{member}` (call `{ident}(...)` instead)"),
+                    format!(
+                        "cannot write directly to FB member `{ident}.{member}` (call `{ident}(...)` instead)"
+                    ),
                     Some(id_span),
                 ))
             }
@@ -1026,7 +1025,10 @@ pub fn compile_st(src: &str, _filename: &str) -> Result<ScanMachine, FrontendErr
         let key = d.name.to_ascii_lowercase();
         if vars.contains_key(&key) {
             return Err(FrontendError::new(
-                format!("duplicate variable `{}` (ST identifiers are case-insensitive)", d.name),
+                format!(
+                    "duplicate variable `{}` (ST identifiers are case-insensitive)",
+                    d.name
+                ),
                 Some(d.span),
             ));
         }
@@ -1049,7 +1051,10 @@ pub fn compile_st(src: &str, _filename: &str) -> Result<ScanMachine, FrontendErr
             }
             (VarSection::Input | VarSection::Output, StVarType::Fb(_)) => {
                 return Err(FrontendError::new(
-                    format!("function block `{}` is only allowed in `VAR` or `VAR RETAIN`", d.name),
+                    format!(
+                        "function block `{}` is only allowed in `VAR` or `VAR RETAIN`",
+                        d.name
+                    ),
                     Some(d.span),
                 ));
             }
@@ -1069,7 +1074,9 @@ pub fn compile_st(src: &str, _filename: &str) -> Result<ScanMachine, FrontendErr
         }
     }
 
-    let cur_state: Vec<NodeId> = (0..b.state.len()).map(|i| b.state(StateId(i as u32))).collect();
+    let cur_state: Vec<NodeId> = (0..b.state.len())
+        .map(|i| b.state(StateId(i as u32)))
+        .collect();
     let cur_outputs: Vec<NodeId> = (0..b.outputs.len())
         .map(|i| b.output_prev(OutputId(i as u32)))
         .collect();
@@ -1102,37 +1109,156 @@ fn alloc_st_fb(
     match kind {
         StFbKind::Ton => StFbLayout::Ton {
             pt_ms,
-            et: b.add_state(format!("st.{name}.et"), Type::I32, Val::I32(0), retain, false, et_bounds),
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            was_in: b.add_state(format!("st.{name}.was_in"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            et: b.add_state(
+                format!("st.{name}.et"),
+                Type::I32,
+                Val::I32(0),
+                retain,
+                false,
+                et_bounds,
+            ),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            was_in: b.add_state(
+                format!("st.{name}.was_in"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
         StFbKind::Tof => StFbLayout::Tof {
             pt_ms,
-            et: b.add_state(format!("st.{name}.et"), Type::I32, Val::I32(0), retain, false, et_bounds),
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            armed: b.add_state(format!("st.{name}.armed"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            was_in: b.add_state(format!("st.{name}.was_in"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            et: b.add_state(
+                format!("st.{name}.et"),
+                Type::I32,
+                Val::I32(0),
+                retain,
+                false,
+                et_bounds,
+            ),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            armed: b.add_state(
+                format!("st.{name}.armed"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            was_in: b.add_state(
+                format!("st.{name}.was_in"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
         StFbKind::Tp => StFbLayout::Tp {
             pt_ms,
-            et: b.add_state(format!("st.{name}.et"), Type::I32, Val::I32(0), retain, false, et_bounds),
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            active: b.add_state(format!("st.{name}.active"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            prev_in: b.add_state(format!("st.{name}.prev_in"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            et: b.add_state(
+                format!("st.{name}.et"),
+                Type::I32,
+                Val::I32(0),
+                retain,
+                false,
+                et_bounds,
+            ),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            active: b.add_state(
+                format!("st.{name}.active"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            prev_in: b.add_state(
+                format!("st.{name}.prev_in"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
         StFbKind::Sr => StFbLayout::Sr {
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
         StFbKind::Rs => StFbLayout::Rs {
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
         StFbKind::RTrig => StFbLayout::RTrig {
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            prev: b.add_state(format!("st.{name}.prev"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            prev: b.add_state(
+                format!("st.{name}.prev"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
         StFbKind::FTrig => StFbLayout::FTrig {
-            q: b.add_state(format!("st.{name}.q"), Type::Bool, Val::Bool(false), retain, false, vec![]),
-            prev: b.add_state(format!("st.{name}.prev"), Type::Bool, Val::Bool(false), retain, false, vec![]),
+            q: b.add_state(
+                format!("st.{name}.q"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
+            prev: b.add_state(
+                format!("st.{name}.prev"),
+                Type::Bool,
+                Val::Bool(false),
+                retain,
+                false,
+                vec![],
+            ),
         },
     }
 }
@@ -1159,7 +1285,13 @@ impl StLowerer {
         Ok(())
     }
 
-    fn assign_var(&mut self, name: &str, val: NodeId, guard: NodeId, span: Span) -> Result<(), FrontendError> {
+    fn assign_var(
+        &mut self,
+        name: &str,
+        val: NodeId,
+        guard: NodeId,
+        span: Span,
+    ) -> Result<(), FrontendError> {
         let key = name.to_ascii_lowercase();
         let slot = self.vars.get(&key).cloned().ok_or_else(|| {
             FrontendError::new(format!("undefined ST variable `{name}`"), Some(span))
@@ -1177,7 +1309,10 @@ impl StLowerer {
                 let ty = self.b.outputs[oid.0 as usize].ty;
                 if self.b.node_type(val) != ty {
                     return Err(FrontendError::new(
-                        format!("type mismatch assigning to `{name}`: expected {ty:?}, got {:?}", self.b.node_type(val)),
+                        format!(
+                            "type mismatch assigning to `{name}`: expected {ty:?}, got {:?}",
+                            self.b.node_type(val)
+                        ),
                         Some(span),
                     ));
                 }
@@ -1189,7 +1324,10 @@ impl StLowerer {
                 let ty = self.b.state[sid.0 as usize].ty;
                 if self.b.node_type(val) != ty {
                     return Err(FrontendError::new(
-                        format!("type mismatch assigning to `{name}`: expected {ty:?}, got {:?}", self.b.node_type(val)),
+                        format!(
+                            "type mismatch assigning to `{name}`: expected {ty:?}, got {:?}",
+                            self.b.node_type(val)
+                        ),
                         Some(span),
                     ));
                 }
@@ -1359,7 +1497,10 @@ impl StLowerer {
                 self.cur_state[et.0 as usize] = self.b.ite(guard, new_et, cur_et);
                 self.cur_state[q.0 as usize] = self.b.ite(guard, new_q, cur_q);
                 self.cur_state[was_in.0 as usize] = self.b.ite(guard, inp, cur_was_in);
-                (self.cur_state[q.0 as usize], Some(self.cur_state[et.0 as usize]))
+                (
+                    self.cur_state[q.0 as usize],
+                    Some(self.cur_state[et.0 as usize]),
+                )
             }
             StFbLayout::Tof {
                 pt_ms,
@@ -1399,7 +1540,10 @@ impl StLowerer {
                 self.cur_state[q.0 as usize] = self.b.ite(guard, new_q, cur_q);
                 self.cur_state[armed.0 as usize] = self.b.ite(guard, new_armed, cur_armed);
                 self.cur_state[was_in.0 as usize] = self.b.ite(guard, inp, cur_was_in);
-                (self.cur_state[q.0 as usize], Some(self.cur_state[et.0 as usize]))
+                (
+                    self.cur_state[q.0 as usize],
+                    Some(self.cur_state[et.0 as usize]),
+                )
             }
             StFbLayout::Tp {
                 pt_ms,
@@ -1442,7 +1586,10 @@ impl StLowerer {
                 self.cur_state[q.0 as usize] = self.b.ite(guard, new_q, cur_q);
                 self.cur_state[active.0 as usize] = self.b.ite(guard, new_active, cur_active);
                 self.cur_state[prev_in.0 as usize] = self.b.ite(guard, inp, cur_prev_in);
-                (self.cur_state[q.0 as usize], Some(self.cur_state[et.0 as usize]))
+                (
+                    self.cur_state[q.0 as usize],
+                    Some(self.cur_state[et.0 as usize]),
+                )
             }
             StFbLayout::Sr { q } => {
                 let s1 = self.find_bool_arg(fb_name, in_args, "S1", guard, span)?;
@@ -1491,10 +1638,7 @@ impl StLowerer {
                 self.assign_var(target, q_node, guard, *pspan)?;
             } else if param.eq_ignore_ascii_case("ET") {
                 let et_n = et_node.ok_or_else(|| {
-                    FrontendError::new(
-                        format!("FB `{fb_name}` has no `ET` output"),
-                        Some(*pspan),
-                    )
+                    FrontendError::new(format!("FB `{fb_name}` has no `ET` output"), Some(*pspan))
                 })?;
                 self.assign_var(target, et_n, guard, *pspan)?;
             } else {
@@ -1540,7 +1684,10 @@ impl StLowerer {
             LowerVal::Node(n) => {
                 if self.b.node_type(n) != expected {
                     return Err(FrontendError::new(
-                        format!("type error: expected {expected:?}, got {:?}", self.b.node_type(n)),
+                        format!(
+                            "type error: expected {expected:?}, got {:?}",
+                            self.b.node_type(n)
+                        ),
                         Some(span),
                     ));
                 }
@@ -1550,9 +1697,9 @@ impl StLowerer {
     }
 
     fn materialize_int(&mut self, v: i128, ty: Type, span: Span) -> Result<NodeId, FrontendError> {
-        let (min, max) = ty
-            .int_bounds()
-            .ok_or_else(|| FrontendError::new(format!("expected int type, got {ty:?}"), Some(span)))?;
+        let (min, max) = ty.int_bounds().ok_or_else(|| {
+            FrontendError::new(format!("expected int type, got {ty:?}"), Some(span))
+        })?;
         if v < min as i128 || v > max as i128 {
             return Err(FrontendError::new(
                 format!("integer literal {v} out of range [{min}, {max}] for {ty:?}"),
@@ -1616,10 +1763,14 @@ impl StLowerer {
                 let key = name.to_ascii_lowercase();
                 match self.vars.get(&key) {
                     Some(VarSlot::Input(id)) => Ok(LowerVal::Node(self.b.input(*id))),
-                    Some(VarSlot::Output(id)) => Ok(LowerVal::Node(self.cur_outputs[id.0 as usize])),
+                    Some(VarSlot::Output(id)) => {
+                        Ok(LowerVal::Node(self.cur_outputs[id.0 as usize]))
+                    }
                     Some(VarSlot::State(id)) => Ok(LowerVal::Node(self.cur_state[id.0 as usize])),
                     Some(VarSlot::Fb(_)) => Err(FrontendError::new(
-                        format!("function block `{name}` cannot be read directly (use `{name}.Q` or `{name}.ET`)"),
+                        format!(
+                            "function block `{name}` cannot be read directly (use `{name}.Q` or `{name}.ET`)"
+                        ),
                         Some(*span),
                     )),
                     None => Err(FrontendError::new(
@@ -1696,7 +1847,12 @@ impl StLowerer {
                     let r = self.lower_bool(rhs, r_guard)?;
                     Ok(LowerVal::Node(self.b.or(l, r)))
                 }
-                StBinOp::Eq | StBinOp::Ne | StBinOp::Lt | StBinOp::Le | StBinOp::Gt | StBinOp::Ge => {
+                StBinOp::Eq
+                | StBinOp::Ne
+                | StBinOp::Lt
+                | StBinOp::Le
+                | StBinOp::Gt
+                | StBinOp::Ge => {
                     let lv = self.lower_expr(lhs, guard, None)?;
                     let rv = self.lower_expr(rhs, guard, None)?;
                     let (l, r) = self.unify(lv, rv, None, *span)?;

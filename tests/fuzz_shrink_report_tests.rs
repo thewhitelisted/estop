@@ -85,7 +85,10 @@ expr = "implies(power_cycled, not out.valve)"
     assert_eq!(r1.status, FuzzStatus::Counterexample);
     assert_eq!(r1.traces_run, r2.traces_run);
     assert_eq!(r1.coverage_hits, r2.coverage_hits);
-    assert_eq!(r1.counterexample, r2.counterexample, "same seed must be byte-for-byte identical");
+    assert_eq!(
+        r1.counterexample, r2.counterexample,
+        "same seed must be byte-for-byte identical"
+    );
 
     // Shrink the noisy fuzz trace with 3-pass DDmin!
     let raw_cex = r1.counterexample.unwrap();
@@ -104,11 +107,26 @@ expr = "implies(power_cycled, not out.valve)"
 
     // Check ASCII waveform rendering: Enum names, [R] retain tag, PWR marker, 16-scan wrapping, NO_COLOR, hidden internals
     let wf_compact = render_waveform(&m, &shrunk, false, false);
-    assert!(!wf_compact.contains("\x1b["), "no ANSI escapes when use_color=false");
-    assert!(wf_compact.contains("PURGE"), "Enum variant name must be rendered");
-    assert!(wf_compact.contains("RUN"), "Enum variant name must be rendered");
-    assert!(wf_compact.contains("[R]"), "retained state slot must show [R]");
-    assert!(wf_compact.contains("PWR"), "PowerCycle marker must be shown");
+    assert!(
+        !wf_compact.contains("\x1b["),
+        "no ANSI escapes when use_color=false"
+    );
+    assert!(
+        wf_compact.contains("PURGE"),
+        "Enum variant name must be rendered"
+    );
+    assert!(
+        wf_compact.contains("RUN"),
+        "Enum variant name must be rendered"
+    );
+    assert!(
+        wf_compact.contains("[R]"),
+        "retained state slot must show [R]"
+    );
+    assert!(
+        wf_compact.contains("PWR"),
+        "PowerCycle marker must be shown"
+    );
     assert!(
         !wf_compact.contains("was_in"),
         "internal timer bookkeeping `.was_in` must be hidden by default"
@@ -118,7 +136,10 @@ expr = "implies(power_cycled, not out.valve)"
         "internal observer slots must be hidden by default"
     );
     // Since shrunk.steps.len() >= 17 (> 16), it must wrap into a second horizontal chunk with S16!
-    assert!(wf_compact.contains("S16"), "wide trace must wrap cleanly into 16-scan chunks");
+    assert!(
+        wf_compact.contains("S16"),
+        "wide trace must wrap cleanly into 16-scan chunks"
+    );
 
     let wf_all = render_waveform(&m, &shrunk, true, false);
     assert!(

@@ -117,27 +117,45 @@ fn check_int_ops(ty: Type, a: Val, b: Val) {
     // Add
     let exp_add = a128 + b128;
     if exp_add < min_128 || exp_add > max_128 {
-        assert!(fired("add_overflow"), "missed add_overflow for {a:?} + {b:?}");
+        assert!(
+            fired("add_overflow"),
+            "missed add_overflow for {a:?} + {b:?}"
+        );
     } else {
-        assert!(!fired("add_overflow"), "false add_overflow for {a:?} + {b:?}");
+        assert!(
+            !fired("add_overflow"),
+            "false add_overflow for {a:?} + {b:?}"
+        );
         assert_eq!(st.outputs[0].as_i64() as i128, exp_add);
     }
 
     // Sub
     let exp_sub = a128 - b128;
     if exp_sub < min_128 || exp_sub > max_128 {
-        assert!(fired("sub_overflow"), "missed sub_overflow for {a:?} - {b:?}");
+        assert!(
+            fired("sub_overflow"),
+            "missed sub_overflow for {a:?} - {b:?}"
+        );
     } else {
-        assert!(!fired("sub_overflow"), "false sub_overflow for {a:?} - {b:?}");
+        assert!(
+            !fired("sub_overflow"),
+            "false sub_overflow for {a:?} - {b:?}"
+        );
         assert_eq!(st.outputs[1].as_i64() as i128, exp_sub);
     }
 
     // Mul
     let exp_mul = a128 * b128;
     if exp_mul < min_128 || exp_mul > max_128 {
-        assert!(fired("mul_overflow"), "missed mul_overflow for {a:?} * {b:?}");
+        assert!(
+            fired("mul_overflow"),
+            "missed mul_overflow for {a:?} * {b:?}"
+        );
     } else {
-        assert!(!fired("mul_overflow"), "false mul_overflow for {a:?} * {b:?}");
+        assert!(
+            !fired("mul_overflow"),
+            "false mul_overflow for {a:?} * {b:?}"
+        );
         assert_eq!(st.outputs[2].as_i64() as i128, exp_mul);
     }
 
@@ -152,9 +170,15 @@ fn check_int_ops(ty: Type, a: Val, b: Val) {
         // FloorMod never overflows (even MIN % -1 == 0)
         assert_eq!(st.outputs[4].as_i64() as i128, exp_r);
         if exp_q < min_128 || exp_q > max_128 {
-            assert!(fired("div_overflow"), "missed div_overflow for {a:?} // {b:?}");
+            assert!(
+                fired("div_overflow"),
+                "missed div_overflow for {a:?} // {b:?}"
+            );
         } else {
-            assert!(!fired("div_overflow"), "false div_overflow for {a:?} // {b:?}");
+            assert!(
+                !fired("div_overflow"),
+                "false div_overflow for {a:?} // {b:?}"
+            );
             assert_eq!(st.outputs[3].as_i64() as i128, exp_q);
             // Exact division identity: q * b + r == a
             assert_eq!(exp_q * b128 + exp_r, a128);

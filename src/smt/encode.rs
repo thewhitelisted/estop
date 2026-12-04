@@ -2,9 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::ir::{
-    BinOp, DomainBound, EnumDecl, Expr, ScanMachine, Type, UnaryOp, Val,
-};
+use crate::ir::{BinOp, DomainBound, EnumDecl, Expr, ScanMachine, Type, UnaryOp, Val};
 
 /// Format an SMT-LIB2 sort for `ty`.
 pub fn smt_sort(ty: Type, enums: &[EnumDecl]) -> String {
@@ -95,7 +93,11 @@ pub fn emit_step0_state(
                     }
                     DomainBound::ImpliesLt { cond_state, bound } => {
                         let w = slot.ty.bit_width(&machine.enums);
-                        let lt = if slot.ty.is_signed() { "bvslt" } else { "bvult" };
+                        let lt = if slot.ty.is_signed() {
+                            "bvslt"
+                        } else {
+                            "bvult"
+                        };
                         writeln!(
                             out,
                             "(assert (=> {prefix}s_0_{} ({lt} {prefix}s_0_{i} {})))",

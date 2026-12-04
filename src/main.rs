@@ -369,7 +369,11 @@ fn resolve_dt_and_pwr(
     (dt_min, dt_max, max_power_cycles)
 }
 
-fn resolve_bmc_config(opts: &VerifyOpts, spec: Option<&SpecFile>, format: OutputFormat) -> BmcConfig {
+fn resolve_bmc_config(
+    opts: &VerifyOpts,
+    spec: Option<&SpecFile>,
+    format: OutputFormat,
+) -> BmcConfig {
     let (dt_min, dt_max, max_power_cycles) = resolve_dt_and_pwr(
         opts.dt,
         opts.dt_range.as_deref(),
@@ -441,13 +445,13 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
     let spec = opts.spec.as_deref().map(|p| load_spec(p, format));
 
     if let Some(ref sp) = spec {
-        if let Some(max_w) = sp.max_within_scans() {
-            if opts.depth <= max_w {
-                warnings.push(format!(
+        if let Some(max_w) = sp.max_within_scans()
+            && opts.depth <= max_w
+        {
+            warnings.push(format!(
                     "BMC --depth ({}) <= [[within]] max_scans ({max_w}); increase --depth to check full deadline",
                     opts.depth
                 ));
-            }
         }
         machine = match attach_spec(machine, sp) {
             Ok(m) => m,
@@ -458,9 +462,12 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
     let cfg = resolve_bmc_config(opts, spec.as_ref(), format);
     let mut res = match verify_bmc(&machine, &cfg) {
         Ok(r) => r,
-        Err(SolverError::SoundnessMismatch(msg)) => {
-            emit_error(format, "error", format!("INTERNAL SOUNDNESS ERROR: {msg}"), 3)
-        }
+        Err(SolverError::SoundnessMismatch(msg)) => emit_error(
+            format,
+            "error",
+            format!("INTERNAL SOUNDNESS ERROR: {msg}"),
+            3,
+        ),
         Err(e) => emit_error(format, "error", e.to_string(), 2),
     };
 
@@ -594,11 +601,11 @@ fn cmd_fuzz(path: &Path, opts: &FuzzOpts, format: OutputFormat) {
     };
 
     let mut res = run_fuzzer(&machine, &cfg);
-    if !opts.no_shrink {
-        if let Some(cex) = res.counterexample.take() {
-            let s_opts = ShrinkOpts::new(dt_min, dt_max, max_power_cycles);
-            res.counterexample = Some(shrink_counterexample(&machine, &cex, s_opts));
-        }
+    if !opts.no_shrink
+        && let Some(cex) = res.counterexample.take()
+    {
+        let s_opts = ShrinkOpts::new(dt_min, dt_max, max_power_cycles);
+        res.counterexample = Some(shrink_counterexample(&machine, &cex, s_opts));
     }
 
     let (status_str, exit_code) = match res.status {
@@ -698,9 +705,12 @@ fn cmd_equiv(
     let cfg = resolve_bmc_config(opts, spec.as_ref(), format);
     let mut res = match verify_equiv(&ma, &mb, &cfg, ignore_case) {
         Ok(r) => r,
-        Err(SolverError::SoundnessMismatch(msg)) => {
-            emit_error(format, "error", format!("INTERNAL SOUNDNESS ERROR: {msg}"), 3)
-        }
+        Err(SolverError::SoundnessMismatch(msg)) => emit_error(
+            format,
+            "error",
+            format!("INTERNAL SOUNDNESS ERROR: {msg}"),
+            3,
+        ),
         Err(e) => emit_error(format, "error", e.to_string(), 2),
     };
 

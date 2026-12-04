@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::eval::{EvalWorkspace, MachineState};
 use crate::ir::{Expr, ObligationId, ScanMachine, Type, Val};
-use crate::smt::encode::{emit_step0_state, emit_step_inputs, emit_step_transition};
+use crate::smt::encode::{emit_step_inputs, emit_step_transition, emit_step0_state};
 use crate::smt::solver::{CheckSat, SolverError, SolverKind, SolverSession, parse_smt_val};
 
 #[derive(Debug, Clone)]
@@ -95,14 +95,7 @@ pub fn verify_bmc(machine: &ScanMachine, cfg: &BmcConfig) -> Result<BmcResult, S
 
     for k in 0..=cfg.depth {
         let mut step_smt = String::new();
-        emit_step_inputs(
-            &mut step_smt,
-            machine,
-            k,
-            cfg.dt_min,
-            cfg.dt_max,
-            allow_pwr,
-        );
+        emit_step_inputs(&mut step_smt, machine, k, cfg.dt_min, cfg.dt_max, allow_pwr);
         emit_step_transition(&mut step_smt, machine, "", k);
         for i in 0..machine.assumes.len() {
             writeln!(step_smt, "(assert assume_{k}_{i})").unwrap();

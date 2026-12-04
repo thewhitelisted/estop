@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::eval::{EvalWorkspace, MachineState};
 use crate::ir::{Expr, InputId, ObligationId, ObligationKind, ScanMachine, Type, Val};
 use crate::smt::bmc::{BmcConfig, VerifyStatus};
-use crate::smt::encode::{emit_step0_state, emit_step_inputs, emit_step_transition};
+use crate::smt::encode::{emit_step_inputs, emit_step_transition, emit_step0_state};
 use crate::smt::solver::{CheckSat, SolverError, SolverSession, parse_smt_val};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,13 +55,15 @@ fn types_compatible(a: Type, ma: &ScanMachine, b: Type, mb: &ScanMachine) -> boo
     }
 }
 
+type OutputPairs = Vec<(usize, usize, String)>;
+
 /// Align Machine B's input order to match Machine A's canonical input indices, and return the
 /// paired output indices `Vec<(out_idx_a, out_idx_b, canonical_name)>`.
 fn align_machines(
     ma: &ScanMachine,
     mb: &ScanMachine,
     ignore_case: bool,
-) -> Result<(ScanMachine, Vec<(usize, usize, String)>), SolverError> {
+) -> Result<(ScanMachine, OutputPairs), SolverError> {
     // 1. Align inputs
     if ma.inputs.len() != mb.inputs.len() {
         return Err(SolverError::Unsupported(format!(
@@ -148,7 +150,12 @@ fn runtime_fault_indices(m: &ScanMachine) -> Vec<usize> {
     m.obligations
         .iter()
         .enumerate()
-        .filter(|(_, ob)| matches!(ob.kind, ObligationKind::Overflow | ObligationKind::DivByZero))
+        .filter(|(_, ob)| {
+            matches!(
+                ob.kind,
+                ObligationKind::Overflow | ObligationKind::DivByZero
+            )
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -305,8 +312,15 @@ pub fn verify_equiv(
             if ind_k > cfg.depth {
                 continue;
             }
-            if run_equiv_kinduction(ma, &mb_aligned, &out_pairs, &faults_a, &faults_b, cfg, ind_k)?
-                == CheckSat::Unsat
+            if run_equiv_kinduction(
+                ma,
+                &mb_aligned,
+                &out_pairs,
+                &faults_a,
+                &faults_b,
+                cfg,
+                ind_k,
+            )? == CheckSat::Unsat
             {
                 return Ok(EquivResult {
                     status: VerifyStatus::Proved { k: ind_k },

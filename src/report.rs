@@ -34,7 +34,10 @@ struct ReferencedSignals {
     states: BTreeSet<usize>,
 }
 
-fn collect_referenced_signals(machine: &ScanMachine, violated: &[ObligationId]) -> ReferencedSignals {
+fn collect_referenced_signals(
+    machine: &ScanMachine,
+    violated: &[ObligationId],
+) -> ReferencedSignals {
     let mut visited = BTreeSet::new();
     let mut stack = Vec::new();
     for &id in violated {
@@ -288,11 +291,21 @@ pub fn render_equiv_waveform(
     }
     for &id in &cex.faults_a {
         let ob = &ma.obligations[id.0 as usize];
-        writeln!(out, "  {red}✗{reset} Program A fault: {} [{}]", ob.name, ob.kind).unwrap();
+        writeln!(
+            out,
+            "  {red}✗{reset} Program A fault: {} [{}]",
+            ob.name, ob.kind
+        )
+        .unwrap();
     }
     for &id in &cex.faults_b {
         let ob = &mb.obligations[id.0 as usize];
-        writeln!(out, "  {red}✗{reset} Program B fault: {} [{}]", ob.name, ob.kind).unwrap();
+        writeln!(
+            out,
+            "  {red}✗{reset} Program B fault: {} [{}]",
+            ob.name, ob.kind
+        )
+        .unwrap();
     }
 
     let mismatch_set: BTreeSet<&str> = cex.mismatching_outputs.iter().map(|s| s.as_str()).collect();
@@ -359,7 +372,8 @@ pub fn render_equiv_waveform(
         None
     };
     let pwr_flags: Vec<bool> = cex.steps.iter().map(|s| s.power_cycle).collect();
-    let sections: Vec<(&str, &[Row])> = vec![("INPUTS", &input_rows), ("OUT_A vs OUT_B", &out_rows)];
+    let sections: Vec<(&str, &[Row])> =
+        vec![("INPUTS", &input_rows), ("OUT_A vs OUT_B", &out_rows)];
 
     render_chunked_table(
         &mut out,

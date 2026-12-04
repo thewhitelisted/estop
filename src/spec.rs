@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use rustpython_parser::ast::{self, BoolOp, CmpOp, Constant, Expr, Operator};
 use rustpython_parser::Parse;
+use rustpython_parser::ast::{self, BoolOp, CmpOp, Constant, Expr, Operator};
 use serde::Deserialize;
 
 use crate::ir::{
@@ -90,19 +90,19 @@ impl SpecFile {
                 "[faults] cannot specify both `dt_ms` and `dt_range`",
             ));
         }
-        if let Some(dt) = spec.faults.dt_ms {
-            if dt < 1 {
-                return Err(SpecError::new(format!(
-                    "[faults].dt_ms must be >= 1, got {dt}"
-                )));
-            }
+        if let Some(dt) = spec.faults.dt_ms
+            && dt < 1
+        {
+            return Err(SpecError::new(format!(
+                "[faults].dt_ms must be >= 1, got {dt}"
+            )));
         }
-        if let Some([lo, hi]) = spec.faults.dt_range {
-            if lo < 1 || lo > hi {
-                return Err(SpecError::new(format!(
-                    "[faults].dt_range must satisfy 1 <= min <= max, got [{lo}, {hi}]"
-                )));
-            }
+        if let Some([lo, hi]) = spec.faults.dt_range
+            && (lo < 1 || lo > hi)
+        {
+            return Err(SpecError::new(format!(
+                "[faults].dt_range must satisfy 1 <= min <= max, got [{lo}, {hi}]"
+            )));
         }
         for w in &spec.within {
             if w.max_scans < 0 || w.max_scans > (i32::MAX as i64 - 1) {
@@ -165,8 +165,11 @@ fn attach_internal(
 
         // 2. Post-scan `[[invariant]]` clauses
         for inv in &spec.invariant {
-            let cond =
-                compiler.compile_bool(&inv.expr, false, &format!("[[invariant]] `{}`", inv.name))?;
+            let cond = compiler.compile_bool(
+                &inv.expr,
+                false,
+                &format!("[[invariant]] `{}`", inv.name),
+            )?;
             compiler.b.add_obligation(
                 ObligationKind::SpecInvariant,
                 inv.name.clone(),
@@ -252,9 +255,7 @@ fn attach_internal(
         }
     }
 
-    Ok(compiler
-        .b
-        .build(compiler.next_state, compiler.next_outputs))
+    Ok(compiler.b.build(compiler.next_state, compiler.next_outputs))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -277,11 +278,7 @@ struct SpecCompiler {
 }
 
 impl SpecCompiler {
-    fn new(
-        b: ScanMachineBuilder,
-        next_state: Vec<NodeId>,
-        next_outputs: Vec<NodeId>,
-    ) -> Self {
+    fn new(b: ScanMachineBuilder, next_state: Vec<NodeId>, next_outputs: Vec<NodeId>) -> Self {
         let input_by_name = b
             .inputs
             .iter()
@@ -348,10 +345,9 @@ impl SpecCompiler {
             Expr::Constant(c) => match &c.value {
                 Constant::Bool(b) => Ok(SpecVal::Node(self.b.bool_const(*b))),
                 Constant::Int(bi) => {
-                    let v = bi
-                        .to_string()
-                        .parse::<i128>()
-                        .map_err(|_| SpecError::new(format!("{ctx}: integer literal out of range")))?;
+                    let v = bi.to_string().parse::<i128>().map_err(|_| {
+                        SpecError::new(format!("{ctx}: integer literal out of range"))
+                    })?;
                     Ok(SpecVal::UntypedInt(v))
                 }
                 _ => Err(SpecError::new(format!(
@@ -574,21 +570,21 @@ impl SpecCompiler {
         }
 
         // 2. st.<fb>.q or st.<fb>.et
-        if let Expr::Attribute(inner) = attr.value.as_ref() {
-            if let Expr::Name(base) = inner.value.as_ref() {
-                if base.id.as_str() == "st" {
-                    let key = format!("st.{}.{}", inner.attr, attr.attr);
-                    if is_assume && !in_prev {
-                        return Err(SpecError::new(format!(
-                            "{ctx}: circular assumption rejected — `[[assume]]` cannot reference current-scan `{key}`"
-                        )));
-                    }
-                    let &sid = self.state_by_name.get(&key).ok_or_else(|| {
-                        SpecError::new(format!("{ctx}: unknown FB state field `{key}`"))
-                    })?;
-                    return Ok(SpecVal::Node(self.next_state[sid.0 as usize]));
-                }
+        if let Expr::Attribute(inner) = attr.value.as_ref()
+            && let Expr::Name(base) = inner.value.as_ref()
+            && base.id.as_str() == "st"
+        {
+            let key = format!("st.{}.{}", inner.attr, attr.attr);
+            if is_assume && !in_prev {
+                return Err(SpecError::new(format!(
+                    "{ctx}: circular assumption rejected — `[[assume]]` cannot reference current-scan `{key}`"
+                )));
             }
+            let &sid = self
+                .state_by_name
+                .get(&key)
+                .ok_or_else(|| SpecError::new(format!("{ctx}: unknown FB state field `{key}`")))?;
+            return Ok(SpecVal::Node(self.next_state[sid.0 as usize]));
         }
 
         Err(SpecError::new(format!(
@@ -697,7 +693,9 @@ impl SpecCompiler {
                 };
                 let sv = self.lower_expr(&call.args[0], is_assume, in_prev, Some(target), ctx)?;
                 match sv {
-                    SpecVal::UntypedInt(v) => Ok(SpecVal::Node(self.materialize_int(v, target, ctx)?)),
+                    SpecVal::UntypedInt(v) => {
+                        Ok(SpecVal::Node(self.materialize_int(v, target, ctx)?))
+                    }
                     SpecVal::Node(arg) => {
                         if !self.b.node_type(arg).is_int() {
                             return Err(SpecError::new(format!(
@@ -765,10 +763,10 @@ impl SpecCompiler {
                 if let Expr::Name(base) = attr.value.as_ref() {
                     let bname = base.id.as_str();
                     let fname = attr.attr.as_str();
-                    if let Some(&eid) = self.enum_by_name.get(bname) {
-                        if let Some(&idx) = self.enum_variants.get(&(eid, fname.to_string())) {
-                            return Ok(Val::Enum(eid, idx));
-                        }
+                    if let Some(&eid) = self.enum_by_name.get(bname)
+                        && let Some(&idx) = self.enum_variants.get(&(eid, fname.to_string()))
+                    {
+                        return Ok(Val::Enum(eid, idx));
                     }
                     match bname {
                         "inp" => {
@@ -786,14 +784,12 @@ impl SpecCompiler {
                         _ => {}
                     }
                 }
-                if let Expr::Attribute(inner) = attr.value.as_ref() {
-                    if let Expr::Name(base) = inner.value.as_ref() {
-                        if base.id.as_str() == "st" {
-                            let sid =
-                                self.state_by_name[&format!("st.{}.{}", inner.attr, attr.attr)];
-                            return Ok(self.b.state[sid.0 as usize].init);
-                        }
-                    }
+                if let Expr::Attribute(inner) = attr.value.as_ref()
+                    && let Expr::Name(base) = inner.value.as_ref()
+                    && base.id.as_str() == "st"
+                {
+                    let sid = self.state_by_name[&format!("st.{}.{}", inner.attr, attr.attr)];
+                    return Ok(self.b.state[sid.0 as usize].init);
                 }
                 Ok(expected.default_val())
             }
@@ -849,7 +845,9 @@ impl SpecCompiler {
                 Ok(Val::Bool(acc))
             }
             Expr::IfExp(ifexp) => {
-                let c = self.eval_expr_default(&ifexp.test, Type::Bool, ctx)?.as_bool();
+                let c = self
+                    .eval_expr_default(&ifexp.test, Type::Bool, ctx)?
+                    .as_bool();
                 if c {
                     self.eval_expr_default(&ifexp.body, expected, ctx)
                 } else {
@@ -859,8 +857,12 @@ impl SpecCompiler {
             Expr::Call(call) => {
                 if let Expr::Name(n) = call.func.as_ref() {
                     if n.id.as_str() == "implies" && call.args.len() == 2 {
-                        let a = self.eval_expr_default(&call.args[0], Type::Bool, ctx)?.as_bool();
-                        let b = self.eval_expr_default(&call.args[1], Type::Bool, ctx)?.as_bool();
+                        let a = self
+                            .eval_expr_default(&call.args[0], Type::Bool, ctx)?
+                            .as_bool();
+                        let b = self
+                            .eval_expr_default(&call.args[1], Type::Bool, ctx)?
+                            .as_bool();
                         return Ok(Val::Bool(!a || b));
                     }
                     let cast_ty = match n.id.as_str() {

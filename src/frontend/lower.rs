@@ -255,7 +255,8 @@ impl<'a> Lowerer<'a> {
                         Some(span),
                     ));
                 }
-                let expected = annotated_ty.or_else(|| self.locals.get(name).map(|&id| self.b.node_type(id)));
+                let expected =
+                    annotated_ty.or_else(|| self.locals.get(name).map(|&id| self.b.node_type(id)));
                 let val = match expected {
                     Some(ty) => self.lower_expr_typed(val_expr, guard, ty)?,
                     None => self.lower_expr_materialized(val_expr, guard, None)?,
@@ -295,10 +296,10 @@ impl<'a> Lowerer<'a> {
                 let base_name = base.id.as_str();
                 let field = attr.attr.as_str();
                 if base_name == self.prog.scan.inp_param {
-                    return Err(FrontendError::new(
+                    Err(FrontendError::new(
                         format!("cannot write to read-only input `{base_name}.{field}`"),
                         Some(span),
-                    ));
+                    ))
                 } else if base_name == self.prog.scan.out_param {
                     let &oid = self.prog.output_fields.get(field).ok_or_else(|| {
                         FrontendError::new(
@@ -307,13 +308,15 @@ impl<'a> Lowerer<'a> {
                         )
                     })?;
                     let ty = self.b.outputs[oid.0 as usize].ty;
-                    if let Some(ann_ty) = annotated_ty {
-                        if ann_ty != ty {
-                            return Err(FrontendError::new(
-                                format!("annotation type {ann_ty:?} does not match `Outputs.{field}` ({ty:?})"),
-                                Some(span),
-                            ));
-                        }
+                    if let Some(ann_ty) = annotated_ty
+                        && ann_ty != ty
+                    {
+                        return Err(FrontendError::new(
+                            format!(
+                                "annotation type {ann_ty:?} does not match `Outputs.{field}` ({ty:?})"
+                            ),
+                            Some(span),
+                        ));
                     }
                     let val = self.lower_expr_typed(val_expr, guard, ty)?;
                     let prev = self.cur_outputs[oid.0 as usize];
@@ -328,18 +331,22 @@ impl<'a> Lowerer<'a> {
                     })?;
                     let StateField::Scalar(sid) = sf else {
                         return Err(FrontendError::new(
-                            format!("cannot assign directly to function block `State.{field}` (use `.step(...)`)"),
+                            format!(
+                                "cannot assign directly to function block `State.{field}` (use `.step(...)`)"
+                            ),
                             Some(span),
                         ));
                     };
                     let ty = self.b.state[sid.0 as usize].ty;
-                    if let Some(ann_ty) = annotated_ty {
-                        if ann_ty != ty {
-                            return Err(FrontendError::new(
-                                format!("annotation type {ann_ty:?} does not match `State.{field}` ({ty:?})"),
-                                Some(span),
-                            ));
-                        }
+                    if let Some(ann_ty) = annotated_ty
+                        && ann_ty != ty
+                    {
+                        return Err(FrontendError::new(
+                            format!(
+                                "annotation type {ann_ty:?} does not match `State.{field}` ({ty:?})"
+                            ),
+                            Some(span),
+                        ));
                     }
                     let val = self.lower_expr_typed(val_expr, guard, ty)?;
                     let prev = self.cur_state[sid.0 as usize];
@@ -387,19 +394,22 @@ impl<'a> Lowerer<'a> {
                 }
                 if self.loop_vars.contains(name) {
                     return Err(FrontendError::new(
-                        format!("cannot mutate `for` loop index variable `{name}` with augmented assignment"),
+                        format!(
+                            "cannot mutate `for` loop index variable `{name}` with augmented assignment"
+                        ),
                         Some(span),
                     ));
                 }
             }
             Expr::Attribute(attr) => {
-                if let Expr::Name(base) = attr.value.as_ref() {
-                    if !self.in_helper && base.id.as_str() == self.prog.scan.inp_param {
-                        return Err(FrontendError::new(
-                            format!("cannot mutate read-only input `{}.{}`", base.id, attr.attr),
-                            Some(span),
-                        ));
-                    }
+                if let Expr::Name(base) = attr.value.as_ref()
+                    && !self.in_helper
+                    && base.id.as_str() == self.prog.scan.inp_param
+                {
+                    return Err(FrontendError::new(
+                        format!("cannot mutate read-only input `{}.{}`", base.id, attr.attr),
+                        Some(span),
+                    ));
                 }
             }
             _ => {
@@ -630,7 +640,9 @@ impl<'a> Lowerer<'a> {
         while (step > 0 && cur < stop) || (step < 0 && cur > stop) {
             if iters.len() >= MAX_UNROLL_ITERS {
                 return Err(FrontendError::new(
-                    format!("rejected for determinism: `range(...)` exceeds max unroll limit of {MAX_UNROLL_ITERS} iterations"),
+                    format!(
+                        "rejected for determinism: `range(...)` exceeds max unroll limit of {MAX_UNROLL_ITERS} iterations"
+                    ),
                     Some(self.lines.span(call)),
                 ));
             }
@@ -768,7 +780,9 @@ impl<'a> Lowerer<'a> {
                 let rt = self.b.node_type(r);
                 if lt != rt {
                     return Err(FrontendError::new(
-                        format!("type error: mixed operand types {lt:?} and {rt:?} (explicit cast required)"),
+                        format!(
+                            "type error: mixed operand types {lt:?} and {rt:?} (explicit cast required)"
+                        ),
                         Some(span),
                     ));
                 }
@@ -845,7 +859,9 @@ impl<'a> Lowerer<'a> {
                 }
                 if self.maybe_unassigned.contains(name) {
                     return Err(FrontendError::new(
-                        format!("local variable `{name}` is not definitely assigned on all branches"),
+                        format!(
+                            "local variable `{name}` is not definitely assigned on all branches"
+                        ),
                         Some(span),
                     ));
                 }
@@ -902,10 +918,12 @@ impl<'a> Lowerer<'a> {
                 Ok(LoweredVal::Node(self.b.ite(cond, t_node, e_node)))
             }
             Expr::Call(call) => self.lower_call(call, guard, span),
-            Expr::List(_) | Expr::Tuple(_) | Expr::Dict(_) | Expr::Set(_) => Err(FrontendError::new(
-                "rejected for determinism: heap container literals (`list`, `tuple`, `dict`, `set`) are forbidden",
-                Some(span),
-            )),
+            Expr::List(_) | Expr::Tuple(_) | Expr::Dict(_) | Expr::Set(_) => {
+                Err(FrontendError::new(
+                    "rejected for determinism: heap container literals (`list`, `tuple`, `dict`, `set`) are forbidden",
+                    Some(span),
+                ))
+            }
             Expr::ListComp(_) | Expr::SetComp(_) | Expr::DictComp(_) | Expr::GeneratorExp(_) => {
                 Err(FrontendError::new(
                     "rejected for determinism: comprehensions and generators are forbidden",
@@ -944,24 +962,37 @@ impl<'a> Lowerer<'a> {
                 let fname = attr.attr.as_str();
                 if bname == self.prog.scan.inp_param {
                     let &iid = self.prog.input_fields.get(fname).ok_or_else(|| {
-                        FrontendError::new(format!("unknown input field `Inputs.{fname}`"), Some(span))
+                        FrontendError::new(
+                            format!("unknown input field `Inputs.{fname}`"),
+                            Some(span),
+                        )
                     })?;
                     return Ok(LoweredVal::Node(self.b.input(iid)));
                 }
                 if bname == self.prog.scan.out_param {
                     let &oid = self.prog.output_fields.get(fname).ok_or_else(|| {
-                        FrontendError::new(format!("unknown output field `Outputs.{fname}`"), Some(span))
+                        FrontendError::new(
+                            format!("unknown output field `Outputs.{fname}`"),
+                            Some(span),
+                        )
                     })?;
                     return Ok(LoweredVal::Node(self.cur_outputs[oid.0 as usize]));
                 }
                 if bname == self.prog.scan.st_param {
                     let sf = self.prog.state_fields.get(fname).ok_or_else(|| {
-                        FrontendError::new(format!("unknown state field `State.{fname}`"), Some(span))
+                        FrontendError::new(
+                            format!("unknown state field `State.{fname}`"),
+                            Some(span),
+                        )
                     })?;
                     return match sf {
-                        StateField::Scalar(sid) => Ok(LoweredVal::Node(self.cur_state[sid.0 as usize])),
+                        StateField::Scalar(sid) => {
+                            Ok(LoweredVal::Node(self.cur_state[sid.0 as usize]))
+                        }
                         StateField::Fb(_) => Err(FrontendError::new(
-                            format!("function block `State.{fname}` cannot be used as a scalar value (access `.q`, `.et`, or call `.step(...)`)"),
+                            format!(
+                                "function block `State.{fname}` cannot be used as a scalar value (access `.q`, `.et`, or call `.step(...)`)"
+                            ),
                             Some(span),
                         )),
                     };
@@ -970,38 +1001,38 @@ impl<'a> Lowerer<'a> {
         }
 
         // Case 2: st.<fb>.q or st.<fb>.et
-        if !self.in_helper {
-            if let Expr::Attribute(inner) = attr.value.as_ref() {
-                if let Expr::Name(base) = inner.value.as_ref() {
-                    if base.id.as_str() == self.prog.scan.st_param {
-                        let fb_name = inner.attr.as_str();
-                        let prop = attr.attr.as_str();
-                        if let Some(StateField::Fb(layout)) = self.prog.state_fields.get(fb_name) {
-                            return match (layout, prop) {
-                                (
-                                    FbLayout::Ton { q, .. }
-                                    | FbLayout::Tof { q, .. }
-                                    | FbLayout::Tp { q, .. }
-                                    | FbLayout::Sr { q }
-                                    | FbLayout::Rs { q }
-                                    | FbLayout::RTrig { q, .. }
-                                    | FbLayout::FTrig { q, .. },
-                                    "q",
-                                ) => Ok(LoweredVal::Node(self.cur_state[q.0 as usize])),
-                                (
-                                    FbLayout::Ton { et, .. }
-                                    | FbLayout::Tof { et, .. }
-                                    | FbLayout::Tp { et, .. },
-                                    "et",
-                                ) => Ok(LoweredVal::Node(self.cur_state[et.0 as usize])),
-                                _ => Err(FrontendError::new(
-                                    format!("unsupported property `.{prop}` on function block `State.{fb_name}`"),
-                                    Some(span),
-                                )),
-                            };
-                        }
-                    }
-                }
+        if !self.in_helper
+            && let Expr::Attribute(inner) = attr.value.as_ref()
+            && let Expr::Name(base) = inner.value.as_ref()
+            && base.id.as_str() == self.prog.scan.st_param
+        {
+            let fb_name = inner.attr.as_str();
+            let prop = attr.attr.as_str();
+            if let Some(StateField::Fb(layout)) = self.prog.state_fields.get(fb_name) {
+                return match (layout, prop) {
+                    (
+                        FbLayout::Ton { q, .. }
+                        | FbLayout::Tof { q, .. }
+                        | FbLayout::Tp { q, .. }
+                        | FbLayout::Sr { q }
+                        | FbLayout::Rs { q }
+                        | FbLayout::RTrig { q, .. }
+                        | FbLayout::FTrig { q, .. },
+                        "q",
+                    ) => Ok(LoweredVal::Node(self.cur_state[q.0 as usize])),
+                    (
+                        FbLayout::Ton { et, .. }
+                        | FbLayout::Tof { et, .. }
+                        | FbLayout::Tp { et, .. },
+                        "et",
+                    ) => Ok(LoweredVal::Node(self.cur_state[et.0 as usize])),
+                    _ => Err(FrontendError::new(
+                        format!(
+                            "unsupported property `.{prop}` on function block `State.{fb_name}`"
+                        ),
+                        Some(span),
+                    )),
+                };
             }
         }
 
@@ -1047,13 +1078,13 @@ impl<'a> Lowerer<'a> {
             }
             ast::UnaryOp::UAdd => {
                 let inner = self.lower_expr(&u.operand, guard, hint)?;
-                if let LoweredVal::Node(n) = inner {
-                    if !self.b.node_type(n).is_int() {
-                        return Err(FrontendError::new(
-                            format!("unary `+` requires integer, got {:?}", self.b.node_type(n)),
-                            Some(span),
-                        ));
-                    }
+                if let LoweredVal::Node(n) = inner
+                    && !self.b.node_type(n).is_int()
+                {
+                    return Err(FrontendError::new(
+                        format!("unary `+` requires integer, got {:?}", self.b.node_type(n)),
+                        Some(span),
+                    ));
                 }
                 Ok(inner)
             }
@@ -1096,7 +1127,8 @@ impl<'a> Lowerer<'a> {
                     Some(span),
                 ));
             }
-            Operator::Add | Operator::Sub | Operator::Mult | Operator::FloorDiv | Operator::Mod => {}
+            Operator::Add | Operator::Sub | Operator::Mult | Operator::FloorDiv | Operator::Mod => {
+            }
             _ => {
                 return Err(FrontendError::new(
                     "rejected for determinism: unsupported binary operator",
@@ -1111,7 +1143,9 @@ impl<'a> Lowerer<'a> {
         let ty = self.b.node_type(l);
         if !ty.is_int() {
             return Err(FrontendError::new(
-                format!("arithmetic operator requires integer operands, got {ty:?} (`bool`-as-`int` is forbidden)"),
+                format!(
+                    "arithmetic operator requires integer operands, got {ty:?} (`bool`-as-`int` is forbidden)"
+                ),
                 Some(span),
             ));
         }
@@ -1199,25 +1233,24 @@ impl<'a> Lowerer<'a> {
 
         // Case 1: Method call `st.<fb>.step(...)`
         if let Expr::Attribute(attr) = call.func.as_ref() {
-            if attr.attr.as_str() == "step" && !self.in_helper {
-                if let Expr::Attribute(inner) = attr.value.as_ref() {
-                    if let Expr::Name(base) = inner.value.as_ref() {
-                        if base.id.as_str() == self.prog.scan.st_param {
-                            let fb_name = inner.attr.as_str();
-                            let layout = match self.prog.state_fields.get(fb_name) {
-                                Some(StateField::Fb(l)) => l.clone(),
-                                _ => {
-                                    return Err(FrontendError::new(
-                                        format!("`State.{fb_name}` is not a built-in function block"),
-                                        Some(span),
-                                    ));
-                                }
-                            };
-                            let q = self.lower_fb_step(fb_name, &layout, &call.args, guard, span)?;
-                            return Ok(LoweredVal::Node(q));
-                        }
+            if attr.attr.as_str() == "step"
+                && !self.in_helper
+                && let Expr::Attribute(inner) = attr.value.as_ref()
+                && let Expr::Name(base) = inner.value.as_ref()
+                && base.id.as_str() == self.prog.scan.st_param
+            {
+                let fb_name = inner.attr.as_str();
+                let layout = match self.prog.state_fields.get(fb_name) {
+                    Some(StateField::Fb(l)) => l.clone(),
+                    _ => {
+                        return Err(FrontendError::new(
+                            format!("`State.{fb_name}` is not a built-in function block"),
+                            Some(span),
+                        ));
                     }
-                }
+                };
+                let q = self.lower_fb_step(fb_name, &layout, &call.args, guard, span)?;
+                return Ok(LoweredVal::Node(q));
             }
             return Err(FrontendError::new(
                 "rejected for determinism: only built-in FB `st.<fb>.step(...)` method calls are supported",
@@ -1243,17 +1276,25 @@ impl<'a> Lowerer<'a> {
                 }
                 let lv = self.lower_expr(&call.args[0], guard, Some(target))?;
                 return match lv {
-                    LoweredVal::UntypedInt(v, s) => {
-                        Ok(LoweredVal::Node(self.materialize_int_literal(v, target, s)?))
-                    }
+                    LoweredVal::UntypedInt(v, s) => Ok(LoweredVal::Node(
+                        self.materialize_int_literal(v, target, s)?,
+                    )),
                     LoweredVal::Node(arg) => {
                         if !self.b.node_type(arg).is_int() {
                             return Err(FrontendError::new(
-                                format!("cannot cast {:?} to {target:?} (`bool`-as-`int` is forbidden)", self.b.node_type(arg)),
+                                format!(
+                                    "cannot cast {:?} to {target:?} (`bool`-as-`int` is forbidden)",
+                                    self.b.node_type(arg)
+                                ),
                                 Some(span),
                             ));
                         }
-                        Ok(LoweredVal::Node(self.b.checked_cast(guard, arg, target, Some(span))))
+                        Ok(LoweredVal::Node(self.b.checked_cast(
+                            guard,
+                            arg,
+                            target,
+                            Some(span),
+                        )))
                     }
                 };
             }
@@ -1262,7 +1303,10 @@ impl<'a> Lowerer<'a> {
             if let Some(helper) = self.prog.helpers.get(n.id.as_str()) {
                 if self.call_stack.iter().any(|c| c == &helper.name) {
                     return Err(FrontendError::new(
-                        format!("rejected for determinism: recursion detected in helper `{}`", helper.name),
+                        format!(
+                            "rejected for determinism: recursion detected in helper `{}`",
+                            helper.name
+                        ),
                         Some(span),
                     ));
                 }
@@ -1315,7 +1359,10 @@ impl<'a> Lowerer<'a> {
 
                 if !def_ret {
                     return Err(FrontendError::new(
-                        format!("helper `{}` does not return a value on all paths", helper.name),
+                        format!(
+                            "helper `{}` does not return a value on all paths",
+                            helper.name
+                        ),
                         Some(helper.span),
                     ));
                 }
@@ -1561,7 +1608,8 @@ impl<'a> Lowerer<'a> {
                 Some(span),
             ));
         }
-        let is_dt_param = matches!(&args[1], Expr::Name(n) if n.id.as_str() == self.prog.scan.dt_param);
+        let is_dt_param =
+            matches!(&args[1], Expr::Name(n) if n.id.as_str() == self.prog.scan.dt_param);
         if !is_dt_param {
             return Err(FrontendError::new(
                 format!(

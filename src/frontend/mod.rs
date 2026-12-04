@@ -7,8 +7,8 @@ pub mod st;
 use std::fmt;
 use std::path::Path;
 
-use rustpython_parser::ast::{self, Ranged};
 use rustpython_parser::Parse;
+use rustpython_parser::ast::{self, Ranged};
 
 use crate::ir::{ScanMachine, Span};
 

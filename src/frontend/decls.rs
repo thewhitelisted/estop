@@ -201,7 +201,8 @@ pub(crate) fn extract_program(
                         Some(lines.span(&assign.targets[0])),
                     ));
                 };
-                let val = eval_const_expr(&assign.value, &consts, &enum_by_name, &enum_variants, lines)?;
+                let val =
+                    eval_const_expr(&assign.value, &consts, &enum_by_name, &enum_variants, lines)?;
                 consts.insert(name.id.to_string(), val);
             }
             Stmt::AnnAssign(ann) => {
@@ -348,7 +349,10 @@ pub(crate) fn extract_program(
     }
 
     if !seen_inputs {
-        return Err(FrontendError::new("missing `@dataclass class Inputs`", None));
+        return Err(FrontendError::new(
+            "missing `@dataclass class Inputs`",
+            None,
+        ));
     }
     if !seen_outputs {
         return Err(FrontendError::new(
@@ -403,8 +407,7 @@ fn parse_enum_variants(
     for stmt in &cls.body {
         match stmt {
             Stmt::Pass(_) => continue,
-            Stmt::Expr(e)
-                if matches!(e.value.as_ref(), Expr::Constant(c) if matches!(c.value, Constant::Str(_))) =>
+            Stmt::Expr(e) if matches!(e.value.as_ref(), Expr::Constant(c) if matches!(c.value, Constant::Str(_))) =>
             {
                 continue;
             }
@@ -482,17 +485,17 @@ fn parse_field_type(
     enum_by_name: &HashMap<String, EnumId>,
     lines: &LineIndex,
 ) -> Result<(FieldTypeSpec, bool), FrontendError> {
-    if let Expr::Subscript(sub) = expr {
-        if matches!(sub.value.as_ref(), Expr::Name(n) if n.id.as_str() == "Retain") {
-            let (inner, nested_retain) = parse_field_type(&sub.slice, enum_by_name, lines)?;
-            if nested_retain {
-                return Err(FrontendError::new(
-                    "nested `Retain[Retain[...]]` is not allowed",
-                    Some(lines.span(expr)),
-                ));
-            }
-            return Ok((inner, true));
+    if let Expr::Subscript(sub) = expr
+        && matches!(sub.value.as_ref(), Expr::Name(n) if n.id.as_str() == "Retain")
+    {
+        let (inner, nested_retain) = parse_field_type(&sub.slice, enum_by_name, lines)?;
+        if nested_retain {
+            return Err(FrontendError::new(
+                "nested `Retain[Retain[...]]` is not allowed",
+                Some(lines.span(expr)),
+            ));
         }
+        return Ok((inner, true));
     }
     if let Expr::Name(n) = expr {
         let fb = match n.id.as_str() {
@@ -531,8 +534,7 @@ fn parse_port_dataclass(
     for stmt in &cls.body {
         match stmt {
             Stmt::Pass(_) => continue,
-            Stmt::Expr(e)
-                if matches!(e.value.as_ref(), Expr::Constant(c) if matches!(c.value, Constant::Str(_))) =>
+            Stmt::Expr(e) if matches!(e.value.as_ref(), Expr::Constant(c) if matches!(c.value, Constant::Str(_))) =>
             {
                 continue;
             }
@@ -564,7 +566,8 @@ fn parse_port_dataclass(
                 };
                 let default = match ann.value.as_ref() {
                     Some(vexpr) => {
-                        let cv = eval_const_expr(vexpr, consts, enum_by_name, enum_variants, lines)?;
+                        let cv =
+                            eval_const_expr(vexpr, consts, enum_by_name, enum_variants, lines)?;
                         coerce_const_to_type(cv, ty, lines.span(vexpr.as_ref()))?
                     }
                     None => ty.default_val(),
@@ -613,8 +616,7 @@ fn parse_state_dataclass(
     for stmt in &cls.body {
         match stmt {
             Stmt::Pass(_) => continue,
-            Stmt::Expr(e)
-                if matches!(e.value.as_ref(), Expr::Constant(c) if matches!(c.value, Constant::Str(_))) =>
+            Stmt::Expr(e) if matches!(e.value.as_ref(), Expr::Constant(c) if matches!(c.value, Constant::Str(_))) =>
             {
                 continue;
             }
@@ -637,8 +639,13 @@ fn parse_state_dataclass(
                     FieldTypeSpec::Scalar(ty) => {
                         let init = match ann.value.as_ref() {
                             Some(vexpr) => {
-                                let cv =
-                                    eval_const_expr(vexpr, consts, enum_by_name, enum_variants, lines)?;
+                                let cv = eval_const_expr(
+                                    vexpr,
+                                    consts,
+                                    enum_by_name,
+                                    enum_variants,
+                                    lines,
+                                )?;
                                 coerce_const_to_type(cv, ty, lines.span(vexpr.as_ref()))?
                             }
                             None => ty.default_val(),
@@ -933,17 +940,17 @@ fn extract_timer_pt(
 
     if func_name == "field" {
         for kw in &call.keywords {
-            if kw.arg.as_deref() == Some("default_factory") {
-                if let Expr::Lambda(lam) = &kw.value {
-                    return extract_timer_pt(
-                        &lam.body,
-                        expected_kind,
-                        consts,
-                        enum_by_name,
-                        enum_variants,
-                        lines,
-                    );
-                }
+            if kw.arg.as_deref() == Some("default_factory")
+                && let Expr::Lambda(lam) = &kw.value
+            {
+                return extract_timer_pt(
+                    &lam.body,
+                    expected_kind,
+                    consts,
+                    enum_by_name,
+                    enum_variants,
+                    lines,
+                );
             }
         }
         return Err(FrontendError::new(
@@ -960,7 +967,9 @@ fn extract_timer_pt(
     };
     if func_name != upper && func_name != lower {
         return Err(FrontendError::new(
-            format!("timer initializer mismatch: expected `{lower}(...)` or `{upper}(...)`, got `{func_name}(...)`"),
+            format!(
+                "timer initializer mismatch: expected `{lower}(...)` or `{upper}(...)`, got `{func_name}(...)`"
+            ),
             Some(lines.span(expr)),
         ));
     }
@@ -1003,11 +1012,7 @@ fn parse_scan_fn(func: &ast::StmtFunctionDef, lines: &LineIndex) -> Result<ScanF
             Some(lines.span(func)),
         ));
     }
-    let expected = [
-        ("Inputs", 0),
-        ("State", 1),
-        ("Outputs", 2),
-    ];
+    let expected = [("Inputs", 0), ("State", 1), ("Outputs", 2)];
     for (exp_ty, idx) in expected {
         let arg = &func.args.args[idx];
         let ok = match arg.def.annotation.as_deref() {
@@ -1016,7 +1021,11 @@ fn parse_scan_fn(func: &ast::StmtFunctionDef, lines: &LineIndex) -> Result<ScanF
         };
         if !ok {
             return Err(FrontendError::new(
-                format!("`scan` parameter #{} (`{}`) must be annotated as `{exp_ty}`", idx + 1, arg.def.arg),
+                format!(
+                    "`scan` parameter #{} (`{}`) must be annotated as `{exp_ty}`",
+                    idx + 1,
+                    arg.def.arg
+                ),
                 Some(lines.span(&arg.def)),
             ));
         }
@@ -1028,7 +1037,10 @@ fn parse_scan_fn(func: &ast::StmtFunctionDef, lines: &LineIndex) -> Result<ScanF
     };
     if !dt_ok {
         return Err(FrontendError::new(
-            format!("`scan` parameter #4 (`{}`) must be annotated as `int` or `i32`", dt_arg.def.arg),
+            format!(
+                "`scan` parameter #4 (`{}`) must be annotated as `int` or `i32`",
+                dt_arg.def.arg
+            ),
             Some(lines.span(&dt_arg.def)),
         ));
     }
@@ -1053,7 +1065,10 @@ fn parse_helper_fn(
         || func.args.kwarg.is_some()
     {
         return Err(FrontendError::new(
-            format!("helper `{}`: only positional scalar/Enum parameters are supported", func.name),
+            format!(
+                "helper `{}`: only positional scalar/Enum parameters are supported",
+                func.name
+            ),
             Some(lines.span(func)),
         ));
     }
@@ -1061,7 +1076,10 @@ fn parse_helper_fn(
     for arg in &func.args.args {
         let Some(ann) = arg.def.annotation.as_deref() else {
             return Err(FrontendError::new(
-                format!("helper `{}` parameter `{}` must have a type annotation", func.name, arg.def.arg),
+                format!(
+                    "helper `{}` parameter `{}` must have a type annotation",
+                    func.name, arg.def.arg
+                ),
                 Some(lines.span(&arg.def)),
             ));
         };
@@ -1070,7 +1088,10 @@ fn parse_helper_fn(
     }
     let Some(ret_ann) = func.returns.as_deref() else {
         return Err(FrontendError::new(
-            format!("helper `{}` must have a scalar/Enum return type annotation", func.name),
+            format!(
+                "helper `{}` must have a scalar/Enum return type annotation",
+                func.name
+            ),
             Some(lines.span(func)),
         ));
     };
@@ -1136,16 +1157,16 @@ pub(crate) fn eval_const_expr(
             )
         }),
         Expr::Attribute(attr) => {
-            if let Expr::Name(base) = attr.value.as_ref() {
-                if let Some(&eid) = enum_by_name.get(base.id.as_str()) {
-                    if let Some(&idx) = enum_variants.get(&(eid, attr.attr.to_string())) {
-                        return Ok(ConstVal::Typed(Val::Enum(eid, idx)));
-                    }
-                    return Err(FrontendError::new(
-                        format!("unknown Enum variant `{}.{}`", base.id, attr.attr),
-                        Some(lines.span(expr)),
-                    ));
+            if let Expr::Name(base) = attr.value.as_ref()
+                && let Some(&eid) = enum_by_name.get(base.id.as_str())
+            {
+                if let Some(&idx) = enum_variants.get(&(eid, attr.attr.to_string())) {
+                    return Ok(ConstVal::Typed(Val::Enum(eid, idx)));
                 }
+                return Err(FrontendError::new(
+                    format!("unknown Enum variant `{}.{}`", base.id, attr.attr),
+                    Some(lines.span(expr)),
+                ));
             }
             Err(FrontendError::new(
                 "unsupported attribute in constant expression",
@@ -1168,13 +1189,8 @@ pub(crate) fn eval_const_expr(
                             Some(lines.span(expr)),
                         ));
                     }
-                    let inner = eval_const_expr(
-                        &call.args[0],
-                        consts,
-                        enum_by_name,
-                        enum_variants,
-                        lines,
-                    )?;
+                    let inner =
+                        eval_const_expr(&call.args[0], consts, enum_by_name, enum_variants, lines)?;
                     let v = coerce_const_to_type(inner, ty, lines.span(expr))?;
                     return Ok(ConstVal::Typed(v));
                 }

@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use estop::eval::{EvalWorkspace, MachineState};
 use estop::frontend::compile_python;
 use estop::ir::{ScanMachine, Type, Val};
-use estop::smt::encode::{emit_step0_state, emit_step_inputs, emit_step_transition, smt_val};
+use estop::smt::encode::{emit_step_inputs, emit_step_transition, emit_step0_state, smt_val};
 use estop::smt::solver::{CheckSat, SolverKind, SolverSession, parse_smt_val};
 use estop::smt::{BmcConfig, VerifyStatus, verify_bmc};
 
@@ -38,8 +38,8 @@ fn verify_rust_vs_smt_trace(
     machine: &ScanMachine,
     trace: &[(Vec<Val>, i32, bool)],
 ) -> Vec<Vec<Val>> {
-    let mut sess = SolverSession::spawn(SolverKind::Z3, Some(15_000), false)
-        .expect("z3 must be installed");
+    let mut sess =
+        SolverSession::spawn(SolverKind::Z3, Some(15_000), false).expect("z3 must be installed");
 
     let mut smt = String::new();
     emit_step0_state(&mut smt, machine, "", true);
@@ -62,7 +62,12 @@ fn verify_rust_vs_smt_trace(
         )
         .unwrap();
         if k >= 1 {
-            writeln!(smt, "(assert (= pwr_{k} {}))", if *pwr { "true" } else { "false" }).unwrap();
+            writeln!(
+                smt,
+                "(assert (= pwr_{k} {}))",
+                if *pwr { "true" } else { "false" }
+            )
+            .unwrap();
         }
     }
 
@@ -113,10 +118,7 @@ fn verify_rust_vs_smt_trace(
             st.outputs, smt_outs,
             "Rust vs Z3 output mismatch at scan {k}"
         );
-        assert_eq!(
-            st.state, smt_state,
-            "Rust vs Z3 state mismatch at scan {k}"
-        );
+        assert_eq!(st.state, smt_state, "Rust vs Z3 state mismatch at scan {k}");
         assert_eq!(
             eval_viols,
             smt_viols.as_slice(),
@@ -529,8 +531,7 @@ print(json.dumps(all_outs))
     let py_results: Vec<Vec<serde_json::Value>> = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(py_results.len(), num_programs);
 
-    for (p_idx, (rust_prog, py_prog)) in
-        all_rust_results.iter().zip(py_results.iter()).enumerate()
+    for (p_idx, (rust_prog, py_prog)) in all_rust_results.iter().zip(py_results.iter()).enumerate()
     {
         for (k, (r_out, p_out)) in rust_prog.iter().zip(py_prog.iter()).enumerate() {
             let expected = vec![
@@ -586,8 +587,16 @@ def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
     let trace = vec![
         (vec![Val::I32(0), Val::I32(10), Val::I32(0)], 10, false),
         (vec![Val::I32(1), Val::I32(-1), Val::I32(1)], 10, false),
-        (vec![Val::I32(0), Val::I32(i32::MIN), Val::I32(-1)], 10, false),
-        (vec![Val::I32(2), Val::I32(i32::MAX), Val::I32(1)], 10, false),
+        (
+            vec![Val::I32(0), Val::I32(i32::MIN), Val::I32(-1)],
+            10,
+            false,
+        ),
+        (
+            vec![Val::I32(2), Val::I32(i32::MAX), Val::I32(1)],
+            10,
+            false,
+        ),
     ];
 
     // 1. Assert Rust concrete eval == Z3 SMT-LIB2 bit-for-bit on both outputs AND fired obligations!
@@ -596,7 +605,12 @@ def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
     // 2. Assert exact obligation names fired in Rust
     let mut st = MachineState::cold_start(&m);
     let mut ws = EvalWorkspace::new(&m);
-    let expected_ob_names = ["div_by_zero", "cast_overflow", "div_overflow", "add_overflow"];
+    let expected_ob_names = [
+        "div_by_zero",
+        "cast_overflow",
+        "div_overflow",
+        "add_overflow",
+    ];
     for (k, (inputs, dt, pwr)) in trace.iter().enumerate() {
         let viols = ws.step(&m, &mut st, inputs, *dt, *pwr);
         let names: Vec<&str> = viols

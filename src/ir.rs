@@ -352,7 +352,10 @@ impl ScanMachine {
     }
 
     pub fn retained_count(&self) -> usize {
-        self.state.iter().filter(|s| s.retain && !s.observer).count()
+        self.state
+            .iter()
+            .filter(|s| s.retain && !s.observer)
+            .count()
     }
 
     pub fn controller_state_count(&self) -> usize {
@@ -439,12 +442,12 @@ pub fn eval_binary_total(op: BinOp, lhs: Val, rhs: Val) -> Val {
                 let (q, _) = signed_floor_div_mod_i64(a as i64, b as i64, i16::MIN as i64);
                 Val::I16(q as i16)
             }
-            (Val::U16(a), Val::U16(b)) => Val::U16(if b == 0 { 0 } else { a / b }),
+            (Val::U16(a), Val::U16(b)) => Val::U16(a.checked_div(b).unwrap_or(0)),
             (Val::I32(a), Val::I32(b)) => {
                 let (q, _) = signed_floor_div_mod_i64(a as i64, b as i64, i32::MIN as i64);
                 Val::I32(q as i32)
             }
-            (Val::U32(a), Val::U32(b)) => Val::U32(if b == 0 { 0 } else { a / b }),
+            (Val::U32(a), Val::U32(b)) => Val::U32(a.checked_div(b).unwrap_or(0)),
             _ => panic!("type mismatch in FloorDiv: {lhs:?}, {rhs:?}"),
         },
         BinOp::FloorMod => match (lhs, rhs) {
@@ -638,10 +641,13 @@ impl ScanMachineBuilder {
             return self.konst(eval_unary_total(op, v));
         }
         // Simplify double negation / double not
-        if let Expr::Unary { op: inner_op, arg: inner_arg } = self.nodes[arg.0 as usize] {
-            if inner_op == op {
-                return inner_arg;
-            }
+        if let Expr::Unary {
+            op: inner_op,
+            arg: inner_arg,
+        } = self.nodes[arg.0 as usize]
+            && inner_op == op
+        {
+            return inner_arg;
         }
         self.intern_expr(Expr::Unary { op, arg }, ty)
     }
@@ -804,7 +810,10 @@ impl ScanMachineBuilder {
             guard,
             ok,
             span,
-            format!("signed negation overflow on {}", ty.display_name(&self.enums)),
+            format!(
+                "signed negation overflow on {}",
+                ty.display_name(&self.enums)
+            ),
         );
         self.unary(UnaryOp::Neg, arg)
     }
@@ -909,7 +918,10 @@ impl ScanMachineBuilder {
             guard,
             ok,
             span,
-            format!("multiplication overflow on {}", ty.display_name(&self.enums)),
+            format!(
+                "multiplication overflow on {}",
+                ty.display_name(&self.enums)
+            ),
         );
         res
     }
@@ -948,7 +960,10 @@ impl ScanMachineBuilder {
                 guard,
                 not_bad,
                 span,
-                format!("signed division overflow (MIN // -1) on {}", ty.display_name(&self.enums)),
+                format!(
+                    "signed division overflow (MIN // -1) on {}",
+                    ty.display_name(&self.enums)
+                ),
             );
         }
         self.binary(BinOp::FloorDiv, lhs, rhs)

@@ -78,7 +78,10 @@ fn checked_arithmetic_and_guard_suppression() {
         false,
     );
     assert_eq!(v.len(), 2);
-    assert!(v.iter().all(|id| machine.obligations[id.0 as usize].kind == ObligationKind::DivByZero));
+    assert!(
+        v.iter()
+            .all(|id| machine.obligations[id.0 as usize].kind == ObligationKind::DivByZero)
+    );
 
     // Guard true + (MIN, -1): FloorDiv overflows, Mul overflows, FloorMod does NOT overflow!
     let v = ws.step(
@@ -131,7 +134,13 @@ fn checked_add_sub_neg_and_narrowing_cast() {
     let mut ws = EvalWorkspace::new(&machine);
 
     // x = 32767, y = 1 => add overflows; sub, neg, cast ok
-    let v = ws.step(&machine, &mut st, &[Val::I16(i16::MAX), Val::I16(1)], 10, false);
+    let v = ws.step(
+        &machine,
+        &mut st,
+        &[Val::I16(i16::MAX), Val::I16(1)],
+        10,
+        false,
+    );
     let names: Vec<&str> = v
         .iter()
         .map(|id| machine.obligations[id.0 as usize].name.as_str())
@@ -139,7 +148,13 @@ fn checked_add_sub_neg_and_narrowing_cast() {
     assert_eq!(names, vec!["add_overflow"]);
 
     // x = -32768, y = 1 => sub overflows, neg overflows, cast to u16 overflows
-    let v = ws.step(&machine, &mut st, &[Val::I16(i16::MIN), Val::I16(1)], 10, false);
+    let v = ws.step(
+        &machine,
+        &mut st,
+        &[Val::I16(i16::MIN), Val::I16(1)],
+        10,
+        false,
+    );
     let names: Vec<&str> = v
         .iter()
         .map(|id| machine.obligations[id.0 as usize].name.as_str())
@@ -201,10 +216,7 @@ fn power_cycle_preserves_retain_and_observer_and_resets_volatile_and_outputs() {
     assert_eq!(out_seen_pwr.0, 0);
     assert_eq!(out_sticky.0, 1);
 
-    let machine = b.build(
-        vec![vol_next, ret_next, obs_next],
-        vec![pwr, sticky_next],
-    );
+    let machine = b.build(vec![vol_next, ret_next, obs_next], vec![pwr, sticky_next]);
     let mut st = MachineState::cold_start(&machine);
     let mut ws = EvalWorkspace::new(&machine);
 

@@ -56,7 +56,12 @@ def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
     let v = ws.step(
         &m,
         &mut st,
-        &[Val::Bool(false), Val::Bool(true), Val::I32(100), Val::I32(10)],
+        &[
+            Val::Bool(false),
+            Val::Bool(true),
+            Val::I32(100),
+            Val::I32(10),
+        ],
         10,
         false,
     );
@@ -249,11 +254,15 @@ class State:
 
     // 1. Forbidden import
     assert_rejects(
-        &format!("import math\n{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    pass\n"),
+        &format!(
+            "import math\n{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    pass\n"
+        ),
         "bare `import` is not allowed",
     );
     assert_rejects(
-        &format!("from os import path\n{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    pass\n"),
+        &format!(
+            "from os import path\n{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    pass\n"
+        ),
         "not in allowlist",
     );
 
@@ -279,99 +288,139 @@ def scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:
 
     // 3. Write to inp.*, dt_ms, loop index (assign and aug-assign)
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    inp.x = 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    inp.x = 1\n"
+        ),
         "read-only input",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    inp.x += 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    inp.x += 1\n"
+        ),
         "read-only input",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    dt_ms += 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    dt_ms += 1\n"
+        ),
         "cannot mutate scan parameter `dt_ms`",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    for i in range(4):\n        i += 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    for i in range(4):\n        i += 1\n"
+        ),
         "loop index variable `i`",
     );
 
     // 4. `is` / `is not`
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.ok = inp.b is True\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.ok = inp.b is True\n"
+        ),
         "use `==`/`!=`",
     );
 
     // 5. range step=0 and >64 iters
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    for i in range(0, 10, 0):\n        pass\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    for i in range(0, 10, 0):\n        pass\n"
+        ),
         "step argument must not be 0",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    for i in range(65):\n        pass\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    for i in range(65):\n        pass\n"
+        ),
         "max unroll limit",
     );
 
     // 6. Implicit truthiness, bool-as-int, mixed width
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    if inp.x:\n        pass\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    if inp.x:\n        pass\n"
+        ),
         "implicit truthiness",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.b + 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.b + 1\n"
+        ),
         "cannot combine Bool with integer literal",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = st.a16 + inp.x\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = st.a16 + inp.x\n"
+        ),
         "mixed operand types",
     );
 
     // 7. Forbidden ops: /, **, <<, &, ~, unsigned unary -
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x / 2\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x / 2\n"
+        ),
         "float division `/` is forbidden",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x ** 2\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x ** 2\n"
+        ),
         "exponentiation `**`",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x << 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x << 1\n"
+        ),
         "bit-shift",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x & 1\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = inp.x & 1\n"
+        ),
         "bitwise",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    z = -inp.u\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    z = -inp.u\n"
+        ),
         "unary `-` is forbidden on unsigned",
     );
 
     // 8. Definite assignment across branches
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    if inp.b:\n        z = 1\n    out.y = z\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    if inp.b:\n        z = 1\n    out.y = z\n"
+        ),
         "not definitely assigned",
     );
 
     // 9. Recursion in helper
     assert_rejects(
-        &format!("{base_header}\ndef rec(n: int) -> int:\n    return rec(n - 1)\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = rec(inp.x)\n"),
+        &format!(
+            "{base_header}\ndef rec(n: int) -> int:\n    return rec(n - 1)\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    out.y = rec(inp.x)\n"
+        ),
         "recursion detected",
     );
 
     // 10. Timer step with literal instead of dt_ms parameter
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    st.t1.step(inp.b, 10)\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    st.t1.step(inp.b, 10)\n"
+        ),
         "scan parameter directly",
     );
 
     // 11. while loop, float, list
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    while inp.b:\n        pass\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    while inp.b:\n        pass\n"
+        ),
         "`while` loops are forbidden",
     );
     assert_rejects(
-        &format!("{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    z = 1.5\n"),
+        &format!(
+            "{base_header}\ndef scan(inp: Inputs, st: State, out: Outputs, dt_ms: int) -> None:\n    z = 1.5\n"
+        ),
         "`float` literals are forbidden",
     );
 }

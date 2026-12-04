@@ -289,10 +289,11 @@ impl CoverageTracker {
         }
         for i in 0..self.enum_states.len() {
             let (slot_idx, count) = self.enum_states[i];
-            if let Val::Enum(_, v) = st.state[slot_idx] {
-                if v < count && self.set_bit(offset + v as usize) {
-                    new_cov = true;
-                }
+            if let Val::Enum(_, v) = st.state[slot_idx]
+                && v < count
+                && self.set_bit(offset + v as usize)
+            {
+                new_cov = true;
             }
             offset += count as usize;
         }
@@ -325,7 +326,7 @@ pub fn run_fuzzer(machine: &ScanMachine, cfg: &FuzzConfig) -> FuzzResult {
     let start_time = Instant::now();
     let mut traces_run = 0usize;
     let mut rejected_traces = 0usize;
-    let initial_check_window = cfg.max_traces.min(200).max(1);
+    let initial_check_window = cfg.max_traces.clamp(1, 200);
 
     let bool_inputs: Vec<usize> = machine
         .inputs
@@ -358,16 +359,16 @@ pub fn run_fuzzer(machine: &ScanMachine, cfg: &FuzzConfig) -> FuzzResult {
         let mut trace_new_cov = false;
         let mut failing: Option<(usize, Vec<ObligationId>)> = None;
 
-        for k in 0..trace.len() {
+        for (k, step) in trace.iter_mut().enumerate() {
             if machine.assumes.is_empty() {
                 let _ = ws.step(
                     machine,
                     &mut cur_state,
-                    &trace[k].inputs,
-                    trace[k].dt_ms,
-                    trace[k].power_cycle,
+                    &step.inputs,
+                    step.dt_ms,
+                    step.power_cycle,
                 );
-                if cov.record(&ws, &cur_state, trace[k].power_cycle) {
+                if cov.record(&ws, &cur_state, step.power_cycle) {
                     trace_new_cov = true;
                 }
                 if !ws.violated().is_empty() {
@@ -389,13 +390,13 @@ pub fn run_fuzzer(machine: &ScanMachine, cfg: &FuzzConfig) -> FuzzResult {
                         cur_state.outputs.copy_from_slice(&saved_state.outputs);
                         cur_state.scan_index = saved_state.scan_index;
                         for (pi, port) in machine.inputs.iter().enumerate() {
-                            trace[k].inputs[pi] = pools.sample_val(port.ty, machine, &mut rng);
+                            step.inputs[pi] = pools.sample_val(port.ty, machine, &mut rng);
                         }
                         if attempt > ASSUME_RETRIES / 2 {
                             // Also relax dt_ms / power_cycle in case [[assume]] references them
-                            trace[k].dt_ms = sample_dt(cfg, &mut rng);
-                            if k >= 1 && trace[k].power_cycle {
-                                trace[k].power_cycle = false;
+                            step.dt_ms = sample_dt(cfg, &mut rng);
+                            if k >= 1 && step.power_cycle {
+                                step.power_cycle = false;
                             }
                         }
                     }
@@ -403,9 +404,9 @@ pub fn run_fuzzer(machine: &ScanMachine, cfg: &FuzzConfig) -> FuzzResult {
                     let _ = ws.step(
                         machine,
                         &mut cur_state,
-                        &trace[k].inputs,
-                        trace[k].dt_ms,
-                        trace[k].power_cycle,
+                        &step.inputs,
+                        step.dt_ms,
+                        step.power_cycle,
                     );
                     if ws.assumes_hold(machine) {
                         accepted = true;
@@ -420,7 +421,7 @@ pub fn run_fuzzer(machine: &ScanMachine, cfg: &FuzzConfig) -> FuzzResult {
                     trace_valid = false;
                     break;
                 }
-                if cov.record(&ws, &cur_state, trace[k].power_cycle) {
+                if cov.record(&ws, &cur_state, step.power_cycle) {
                     trace_new_cov = true;
                 }
                 if !found_viols.is_empty() {
@@ -572,7 +573,7 @@ fn generate_trace(
     let bounce_candidates = if !cfg.bounce_ports.is_empty() {
         &cfg.bounce_ports[..]
     } else {
-        &bool_inputs[..]
+        bool_inputs
     };
     if !bounce_candidates.is_empty() && rng.chance(1, 3) {
         let port_idx = bounce_candidates[rng.next_usize(bounce_candidates.len())];

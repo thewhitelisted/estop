@@ -26,7 +26,8 @@ impl MachineState {
         self.state.clear();
         self.state.extend(machine.state.iter().map(|s| s.init));
         self.outputs.clear();
-        self.outputs.extend(machine.outputs.iter().map(|o| o.default));
+        self.outputs
+            .extend(machine.outputs.iter().map(|o| o.default));
         self.scan_index = 0;
     }
 

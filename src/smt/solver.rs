@@ -115,10 +115,10 @@ impl SolverSession {
         };
 
         sess.send("(set-logic QF_BV)\n(set-option :produce-models true)\n")?;
-        if kind == SolverKind::Z3 {
-            if let Some(ms) = timeout_ms {
-                sess.send(&format!("(set-option :timeout {ms})\n"))?;
-            }
+        if kind == SolverKind::Z3
+            && let Some(ms) = timeout_ms
+        {
+            sess.send(&format!("(set-option :timeout {ms})\n"))?;
         }
         Ok(sess)
     }
@@ -257,7 +257,9 @@ fn parse_get_value_response(raw: &str, expected: usize) -> Result<Vec<String>, S
     loop {
         skip_ws(&mut i);
         if i >= bytes.len() {
-            return Err(SolverError::Protocol("unterminated get-value response".into()));
+            return Err(SolverError::Protocol(
+                "unterminated get-value response".into(),
+            ));
         }
         if bytes[i] == b')' {
             break;

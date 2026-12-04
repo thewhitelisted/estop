@@ -115,9 +115,9 @@ pub fn shrink_counterexample(
             if !cand.is_empty() && cand[0].power_cycle {
                 cand[0].power_cycle = false;
             }
-            if let Some((k, _)) =
-                reproduces_obligation(machine, &mut ws, &mut st, &cand, target_ob, opts, &mut evals)
-            {
+            if let Some((k, _)) = reproduces_obligation(
+                machine, &mut ws, &mut st, &cand, target_ob, opts, &mut evals,
+            ) {
                 cand.truncate(k + 1);
                 raw = cand;
                 changed = true;
@@ -133,7 +133,9 @@ pub fn shrink_counterexample(
     }
 
     // Pass 3: Signal & fault simplification (with binary-search integer shrinking)
-    run_pass3(machine, &mut ws, &mut st, &mut raw, target_ob, opts, &mut evals);
+    run_pass3(
+        machine, &mut ws, &mut st, &mut raw, target_ob, opts, &mut evals,
+    );
 
     let (fail_k, viols) =
         reproduces_obligation(machine, &mut ws, &mut st, &raw, target_ob, opts, &mut 0)
@@ -164,15 +166,16 @@ pub fn simplify_smt_counterexample(
     let mut st = MachineState::cold_start(machine);
     let mut evals = 0usize;
 
-    run_pass3(machine, &mut ws, &mut st, &mut raw, target_ob, opts, &mut evals);
+    run_pass3(
+        machine, &mut ws, &mut st, &mut raw, target_ob, opts, &mut evals,
+    );
 
     // Re-verify through concrete evaluator oracle; if anything unexpectedly didn't match, keep original.
     if let Some((fail_k, viols)) =
         reproduces_obligation(machine, &mut ws, &mut st, &raw, target_ob, opts, &mut 0)
+        && fail_k <= cex.failing_scan
     {
-        if fail_k <= cex.failing_scan {
-            return build_counterexample(machine, &raw, fail_k, viols);
-        }
+        return build_counterexample(machine, &raw, fail_k, viols);
     }
     cex.clone()
 }
@@ -181,7 +184,7 @@ fn run_pass3(
     machine: &ScanMachine,
     ws: &mut EvalWorkspace,
     st: &mut MachineState,
-    raw: &mut Vec<RawStep>,
+    raw: &mut [RawStep],
     target_ob: ObligationId,
     opts: ShrinkOpts,
     evals: &mut usize,
