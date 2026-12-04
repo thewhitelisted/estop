@@ -549,6 +549,27 @@ fn cmd_verify(path: &Path, opts: &VerifyOpts, format: OutputFormat) {
 }
 
 fn cmd_fuzz(path: &Path, opts: &FuzzOpts, format: OutputFormat) {
+    if opts.max_scans == 0 {
+        emit_error(format, "error", "--max-scans must be >= 1, got 0".into(), 2);
+    }
+    if let Some(secs) = opts.seconds {
+        if !secs.is_finite() || secs <= 0.0 {
+            emit_error(
+                format,
+                "error",
+                format!("--seconds must be a positive finite number, got {secs}"),
+                2,
+            );
+        }
+    } else if opts.traces == 0 {
+        emit_error(
+            format,
+            "error",
+            "--traces must be >= 1 (or specify --seconds)".into(),
+            2,
+        );
+    }
+
     let mut machine = load_controller(path, format);
     let spec = opts.spec.as_deref().map(|p| load_spec(p, format));
 
